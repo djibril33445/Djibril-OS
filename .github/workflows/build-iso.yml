@@ -18,7 +18,7 @@ jobs:
           sudo docker image prune --all --force
 
       - name: Generate ISO
-        uses: blue-build/github-action@v0.9.42
+        uses: blue-build/github-action@v1
         with:
           recipe: recipes/recipe.yml
           build_iso: true
