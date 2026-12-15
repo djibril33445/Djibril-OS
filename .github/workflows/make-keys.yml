@@ -1,0 +1,26 @@
+name: Generer les cles Cosign
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: sigstore/cosign-installer@v3.7.0
+      - name: Creation des cles
+        run: |
+          COSIGN_PASSWORD="" cosign generate-key-pair
+          git config user.name "DjibrilBot"
+          git config user.email "bot@https://github.com"
+          git add cosign.pub
+          git commit -m "Ajout cle publique cosign"
+          git push
+      - name: Afficher la cle privee
+        run: |
+          echo "=== COPIE TOUT CE QUI EST ENTRE LES LIGNES ==="
+          cat cosign.key
+          echo "============================================"
