@@ -19,8 +19,9 @@ jobs:
           sudo podman pull ghcr.io/djibril33445/djibrilos:latest
           cat << 'EOF' > Dockerfile.efi
           FROM ghcr.io/djibril33445/djibrilos:latest
-          RUN dnf install -y grub2-efi-x64 shim-x64 dracut-live && \
-              mkdir -p /var/tmp /tmp /boot/efi/EFI /boot/grub2/themes/djibrilos && \
+          RUN set -e && \
+              dnf install -y grub2-efi-x64 shim-x64 dracut-live && \
+              mkdir -p /var/tmp /tmp /var/roothome /boot/efi/EFI /boot/grub2/themes/djibrilos && \
               cp -a /usr/lib/efi/*/*/EFI/* /boot/efi/EFI/ && \
               cp /usr/share/wallpapers/DjibrilOS/contents/images/1920x1080_dark.png /boot/grub2/themes/djibrilos/background.png && \
               printf 'title-text: "DjibrilOS 1.0"\ntitle-color: "#2FBF66"\ndesktop-image: "background.png"\ndesktop-color: "#141d12"\nterminal-box: "terminal_box_*.png"\n+ boot_menu {\n  left = 20%%\n  top = 35%%\n  width = 60%%\n  height = 40%%\n  item_color = "#e2f5d8"\n  selected_item_color = "#141d12"\n  selected_item_pixmap_style = "select_*.png"\n  item_height = 36\n  item_padding = 8\n  item_spacing = 6\n}\n+ label {\n  top = 82%%\n  left = 0\n  width = 100%%\n  align = "center"\n  id = "__timeout__"\n  text = "Booting DjibrilOS in %%d seconds..."\n  color = "#2FBF66"\n}\n' > /boot/grub2/themes/djibrilos/theme.txt && \
@@ -49,3 +50,4 @@ jobs:
           name: DjibrilOS-1.0-Live-ISO
           path: output/
           retention-days: 5
+
