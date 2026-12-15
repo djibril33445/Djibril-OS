@@ -39,8 +39,20 @@ modules:
 
         # Installation globale de la police Google Sans Flex (depuis DoodlebookOS)
         mkdir -p /usr/share/fonts/google-sans-flex
-        find /usr/share/doodlebook-os -iname "*GoogleSansFlex*.ttf" -exec cp {} /usr/share/fonts/google-sans-flex/ \; 2>/dev/null || true
+        find /usr/share/doodlebook-os -iname "*Google*Sans*Flex*.ttf" -exec cp {} /usr/share/fonts/google-sans-flex/ \; 2>/dev/null || true
         fc-cache -fv
+
+        # Définir Google Sans Flex comme police par défaut sur tout le bureau KDE Plasma
+        mkdir -p /etc/xdg
+        cat << 'EOF' > /etc/xdg/kdeglobals
+        [General]
+        font=Google Sans Flex,10,-1,5,400,0,0,0,0,0
+        menuFont=Google Sans Flex,10,-1,5,400,0,0,0,0,0
+        toolBarFont=Google Sans Flex,9,-1,5,400,0,0,0,0,0
+        smallestReadableFont=Google Sans Flex,8,-1,5,400,0,0,0,0,0
+        [WM]
+        activeFont=Google Sans Flex,10,-1,5,500,0,0,0,0,0
+        EOF
 
         # Rebranding complet de l'identité système (os-release, hostname, GRUB)
         for f in /usr/lib/os-release /etc/os-release; do
@@ -67,7 +79,6 @@ modules:
 
         # Rebranding du Welcome Center et de la page À propos de KDE
         find /usr/share/plasma-welcome -type f -exec sed -i 's/Fedora Linux/DjibrilOS/g; s/Fedora/DjibrilOS/g' {} + 2>/dev/null || true
-        mkdir -p /etc/xdg
         cat << 'EOF' > /etc/xdg/kcm-about-distrorc
         [General]
         LogoPath=/usr/share/pixmaps/djibrilos-icon-light.svg
