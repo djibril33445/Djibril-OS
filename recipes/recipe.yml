@@ -1,45 +1,108 @@
----
-# yaml-language-server: $schema=https://schema.blue-build.org/recipe-v1.json
-# image will be published to ghcr.io/<user>/<name>
-name: template
-# description will be included in the image's metadata
-description: This is my personal OS image.
+name: djibrilos
+description: DjibrilOS 1.0 - Distribution Linux style Material 3 Expressive
+base-image: ghcr.io/ublue-os/kinoite-main
+image-version: latest
 
-# the base image to build on top of (FROM) and the version tag to use
-base-image: ghcr.io/ublue-os/silverblue-main
-image-version: latest # You can pin to a specific version of Fedora as well
-
-# module configuration, executed in order
-# you can include multiple instances of the same module
 modules:
+  # 1. Copie de tes logos SVG dans le système
   - type: files
     files:
       - source: system
-        destination: / # copies files/system/* (* means everything inside it) into your image's root folder /
+        destination: /
 
-  - type: dnf
-    repos:
-      copr:
-        - atim/starship
+  # 2. Paquets système, outils graphiques, Fastfetch et polices Google
+  - type: rpm-ostree
     install:
-      packages:
-        - micro
-        - starship
-    remove:
-      packages:
-        # example: removing firefox (in favor of the flatpak)
-        # "firefox" is the main package, "firefox-langpacks" is a dependency
-        - firefox
-        - firefox-langpacks # also remove firefox dependency (not required for all packages, this is a special case)
+      - git
+      - curl
+      - cmake
+      - extra-cmake-modules
+      - gcc-c++
+      - qt6-qtbase-devel
+      - qt6-qtdeclarative-devel
+      - kf6-kconfig-devel
+      - plasma-workspace-devel
+      - librsvg2-tools
+      - fastfetch
+      - google-roboto-fonts
+      - rsms-inter-fonts
 
+  # 3. Installation de DoodlebookOS + Personnalisation complète DjibrilOS 1.0
+  - type: script
+    snippets:
+      - |
+        # Téléchargement de DoodlebookOS (liens en 2 parties)
+        D_PART1="https://github.com"
+        D_PART2="/PanOptikuum/DoodlebookOS.git"
+        git clone "${D_PART1}${D_PART2}" /usr/share/doodlebook-os
+        chmod -R +x /usr/share/doodlebook-os/
+
+        # Renommage système -> DjibrilOS 1.0 + icône dans "À propos de ce système"
+        sed -i 's/Fedora Linux.*/DjibrilOS 1.0/g' /usr/lib/os-release
+        sed -i 's/NAME="Fedora Linux"/NAME="DjibrilOS"/g' /usr/lib/os-release
+        sed -i 's/VERSION_ID=.*/VERSION_ID="1.0"/g' /usr/lib/os-release
+        sed -i 's/LOGO=.*/LOGO=djibrilos-icon-light/g' /usr/lib/os-release
+
+        # Icônes système (menu démarrer, bureau Live, Welcome Center)
+        mkdir -p /usr/share/icons/hicolor/scalable/apps
+        cp /usr/share/pixmaps/djibrilos-icon-light.svg /usr/share/icons/hicolor/scalable/apps/djibrilos-icon-light.svg
+        cp /usr/share/pixmaps/djibrilos-icon-light.svg /usr/share/icons/hicolor/scalable/apps/fedora-logo-icon.svg
+        cp /usr/share/pixmaps/djibrilos-icon-light.svg /usr/share/icons/hicolor/scalable/apps/org.fedoraproject.AnacondaInstaller.svg
+        find /usr/share/plasma-welcome -type f -exec sed -i 's/Fedora Linux/DjibrilOS/g' {} + 2>/dev/null || true
+        gtk-update-icon-cache -f /usr/share/icons/hicolor || true
+
+        # Écran de démarrage Plymouth façon Ubuntu (D au centre + DjibrilOS en bas)
+        sed 's/#2c3a27/#e2f5d8/g' /usr/share/pixmaps/djibrilos-logo-transparent.svg > /tmp/djibrilos-boot-bottom.svg
+        rsvg-convert -w 360 /tmp/djibrilos-boot-bottom.svg -o /usr/share/plymouth/themes/spinner/watermark.png
+        rsvg-convert -w 180 -h 180 /usr/share/pixmaps/djibrilos-icon-light.svg -o /usr/share/plymouth/themes/spinner/header-image.png
+        sed -i 's/UseFirmwareBackground=true/UseFirmwareBackground=false/g' /usr/share/plymouth/themes/spinner/spinner.plymouth
+        plymouth-set-default-theme -R spinner
+
+        # Logo ASCII "D" pour Fastfetch dans le terminal
+        mkdir -p /usr/share/fastfetch /etc/fastfetch
+        cat << 'EOF' > /usr/share/fastfetch/djibrilos.txt
+        $1                      ▄▄▄▄
+        $1                  ▄▄████████▄▄
+        $1              ▄▄▄██████████████▄▄▄
+        $1        ▄▄████████████████████████████▄▄
+        $1       ██████████████████████████████████
+        $1      ███████▀▀▀▀▀▀▀▀▀▀▀▀▀▀███████████████
+        $1      ██████                  ▀███████████
+        $1     ███████                    ▀██████████
+        $1    ▄███████                      ▀████████▄
+        $1   █████████         ███▄▄         ▀█████████
+        $1  ██████████         ██████         ██████████
+        $1 ███████████         ██████         ███████████
+        $1 ███████████         ██████         ███████████
+        $1  ██████████         ██████         ██████████
+        $1   █████████         ▀██▀▀         ▄█████████
+        $1    ▀███████                      ▄████████▀
+        $1     ███████                    ▄██████████
+        $1      ██████                 ▄▄███████████
+        $1      ███████▄▄▄▄▄▄▄▄▄▄▄▄▄████████████████
+        $1       ██████████████████████████████████
+        $1        ▀▀████████████████████████████▀▀
+        $1              ▀▀▀██████████████▀▀▀
+        $1                  ▀▀████████▀▀
+        $1                      ▀▀▀▀
+        EOF
+
+        cat << 'EOF' > /etc/fastfetch/config.jsonc
+        {
+          "logo": {
+            "source": "/usr/share/fastfetch/djibrilos.txt",
+            "color": { "1": "green" }
+          }
+        }
+        EOF
+        echo "fastfetch" >> /etc/bashrc
+
+  # 4. Navigateur par défaut
   - type: default-flatpaks
-    configurations:
-      - notify: true # Send notification after install/uninstall is finished (true/false)
-        scope: system
-        # If no repo information is specified, Flathub will be used by default
-        install: # system flatpaks we want all users to have and not remove
-          - org.mozilla.firefox
-          - org.gnome.Loupe
-      - scope: user # Also add Flathub user repo, but no user packages
+    notify: true
+    system:
+      install:
+        - org.mozilla.firefox
 
-  - type: signing # this sets up the proper policy & signing files for signed images to work fully
+  # 5. Signature de l'image
+  - type: signing
