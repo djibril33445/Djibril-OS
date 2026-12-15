@@ -1,0 +1,31 @@
+name: Build DjibrilOS ISO
+on:
+  workflow_dispatch:
+
+jobs:
+  build-iso:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Nettoyage espace disque GitHub
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          sudo docker image prune --all --force
+
+      - name: Generate ISO
+        uses: blue-build/github-action@v0.9.42
+        with:
+          recipe: recipes/recipe.yml
+          build_iso: true
+
+      - name: Upload ISO to Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: DjibrilOS-1.0-ISO
+          path: "*.iso"
+          retention-days: 5
