@@ -14,15 +14,23 @@ jobs:
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
           sudo docker image prune --all --force
 
-      - name: Telechargement de l image DjibrilOS
+      - name: Telechargement et ajout EFI rapide
         run: |
           sudo podman pull ghcr.io/djibril33445/djibrilos:latest
+          cat << 'EOF' > Dockerfile.efi
+          FROM ghcr.io/djibril33445/djibrilos:latest
+          RUN dnf install -y grub2-efi-x64 shim-x64 && \
+              mkdir -p /boot/efi/EFI && \
+              cp -a /usr/lib/efi/*/*/EFI/* /boot/efi/EFI/ && \
+              dnf clean all
+          EOF
+          sudo podman build -t localhost/djibrilos-efi:latest -f Dockerfile.efi .
 
       - name: Build Live ISO avec Titanoboa
         id: build
         uses: ublue-os/titanoboa@main
         with:
-          image-ref: ghcr.io/djibril33445/djibrilos:latest
+          image-ref: localhost/djibrilos-efi:latest
 
       - name: Renommer et verifier l'ISO
         run: |
