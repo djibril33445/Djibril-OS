@@ -4,7 +4,7 @@ base-image: ghcr.io/ublue-os/kinoite-main
 image-version: latest
 
 modules:
-  # 1. Copie de tes logos SVG dans le système
+  # 1. Copie de tes logos et fonds d'écran SVG dans le système
   - type: files
     files:
       - source: system
@@ -27,7 +27,7 @@ modules:
       - google-roboto-fonts
       - rsms-inter-fonts
 
-  # 3. Installation de DoodlebookOS + Personnalisation complète DjibrilOS 1.0
+  # 3. Installation de DoodlebookOS + Rebranding total en DjibrilOS 1.0
   - type: script
     snippets:
       - |
@@ -37,19 +37,69 @@ modules:
         git clone "${D_PART1}${D_PART2}" /usr/share/doodlebook-os
         chmod -R +x /usr/share/doodlebook-os/
 
-        # Renommage système -> DjibrilOS 1.0 + icône dans "À propos de ce système"
-        sed -i 's/Fedora Linux.*/DjibrilOS 1.0/g' /usr/lib/os-release
-        sed -i 's/NAME="Fedora Linux"/NAME="DjibrilOS"/g' /usr/lib/os-release
-        sed -i 's/VERSION_ID=.*/VERSION_ID="1.0"/g' /usr/lib/os-release
-        sed -i 's/LOGO=.*/LOGO=djibrilos-icon-light/g' /usr/lib/os-release
+        # Installation globale de la police Google Sans Flex (depuis DoodlebookOS)
+        mkdir -p /usr/share/fonts/google-sans-flex
+        find /usr/share/doodlebook-os -iname "*GoogleSansFlex*.ttf" -exec cp {} /usr/share/fonts/google-sans-flex/ \; 2>/dev/null || true
+        fc-cache -fv
 
-        # Icônes système (menu démarrer, bureau Live, Welcome Center)
-        mkdir -p /usr/share/icons/hicolor/scalable/apps
+        # Rebranding complet de l'identité système (os-release, hostname, GRUB)
+        for f in /usr/lib/os-release /etc/os-release; do
+          if [ -f "$f" ]; then
+            sed -i 's/Fedora Linux.*/DjibrilOS 1.0/g' "$f"
+            sed -i 's/Fedora/DjibrilOS/g' "$f"
+            sed -i 's/fedora/djibrilos/g' "$f"
+            sed -i 's/VERSION_ID=.*/VERSION_ID="1.0"/g' "$f"
+            sed -i 's/LOGO=.*/LOGO=djibrilos-icon-light/g' "$f"
+          fi
+        done
+        echo "djibrilos" > /etc/hostname
+        sed -i 's/GRUB_DISTRIBUTOR=.*/GRUB_DISTRIBUTOR="DjibrilOS"/g' /etc/default/grub 2>/dev/null || true
+
+        # Remplacement de toutes les icônes système Fedora par ton icône DjibrilOS
+        mkdir -p /usr/share/icons/hicolor/scalable/apps /usr/share/icons/hicolor/scalable/places
         cp /usr/share/pixmaps/djibrilos-icon-light.svg /usr/share/icons/hicolor/scalable/apps/djibrilos-icon-light.svg
         cp /usr/share/pixmaps/djibrilos-icon-light.svg /usr/share/icons/hicolor/scalable/apps/fedora-logo-icon.svg
         cp /usr/share/pixmaps/djibrilos-icon-light.svg /usr/share/icons/hicolor/scalable/apps/org.fedoraproject.AnacondaInstaller.svg
-        find /usr/share/plasma-welcome -type f -exec sed -i 's/Fedora Linux/DjibrilOS/g' {} + 2>/dev/null || true
+        cp /usr/share/pixmaps/djibrilos-icon-light.svg /usr/share/icons/hicolor/scalable/places/start-here.svg
+        cp /usr/share/pixmaps/djibrilos-icon-light.svg /usr/share/pixmaps/fedora-logo.svg
+        cp /usr/share/pixmaps/djibrilos-icon-light.svg /usr/share/pixmaps/fedora-logo-small.svg
+        cp /usr/share/pixmaps/djibrilos-icon-light.svg /usr/share/pixmaps/fedora-logo-sprite.svg
+
+        # Rebranding du Welcome Center et de la page À propos de KDE
+        find /usr/share/plasma-welcome -type f -exec sed -i 's/Fedora Linux/DjibrilOS/g; s/Fedora/DjibrilOS/g' {} + 2>/dev/null || true
+        mkdir -p /etc/xdg
+        cat << 'EOF' > /etc/xdg/kcm-about-distrorc
+        [General]
+        LogoPath=/usr/share/pixmaps/djibrilos-icon-light.svg
+        Website=https://github.com
+        EOF
         gtk-update-icon-cache -f /usr/share/icons/hicolor || true
+
+        # Création des fonds d'écran officiels DjibrilOS (Clair & Sombre) en HD
+        mkdir -p /usr/share/wallpapers/DjibrilOS/contents/images
+        rsvg-convert -w 1920 -h 1080 /usr/share/pixmaps/djibrilos-linux-about.svg -o /usr/share/wallpapers/DjibrilOS/contents/images/1920x1080.png
+        rsvg-convert -w 1920 -h 1080 /usr/share/pixmaps/djibrilos-linux-about-dark.svg -o /usr/share/wallpapers/DjibrilOS/contents/images/1920x1080_dark.png
+
+        # Écran de connexion SDDM style DoodlebookOS avec Google Sans Flex + vert #2FBF66
+        mkdir -p /etc/sddm.conf.d /usr/share/sddm/themes/breeze
+        cp /usr/share/wallpapers/DjibrilOS/contents/images/1920x1080_dark.png /usr/share/sddm/themes/breeze/djibrilos-bg.png
+
+        cat << 'EOF' > /usr/share/sddm/themes/breeze/theme.conf.user
+        [General]
+        background=djibrilos-bg.png
+        type=image
+        Font=Google Sans Flex
+        FontSize=11
+        Color=#e2f5d8
+        AccentColor=#2FBF66
+        BackgroundColor=#141d12
+        EOF
+
+        cat << 'EOF' > /etc/sddm.conf.d/djibrilos.conf
+        [Theme]
+        Current=breeze
+        CursorTheme=DoodlebookOS-Cursors
+        EOF
 
         # Écran de démarrage Plymouth façon Ubuntu (D au centre + DjibrilOS en bas)
         sed 's/#2c3a27/#e2f5d8/g' /usr/share/pixmaps/djibrilos-logo-transparent.svg > /tmp/djibrilos-boot-bottom.svg
@@ -97,12 +147,15 @@ modules:
         EOF
         echo "fastfetch" >> /etc/bashrc
 
-  # 4. Navigateur par défaut
+  # 4. Applications Flatpak
   - type: default-flatpaks
-    notify: true
-    system:
-      install:
-        - org.mozilla.firefox
+    configurations:
+      - notify: true
+        scope: system
+        repo:
+          title: Flathub
+        install:
+          - org.mozilla.firefox
 
   # 5. Signature de l'image
   - type: signing
