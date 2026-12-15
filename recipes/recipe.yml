@@ -173,6 +173,22 @@ modules:
         EOF
         echo "fastfetch" >> /etc/bashrc
 
+        # Live ISO GRUB boot menu configuration for Titanoboa
+        mkdir -p /usr/lib/bootc-image-builder
+        cat << 'EOF' > /usr/lib/bootc-image-builder/iso.yaml
+        label: DjibrilOS-1.0-Live
+        grub2:
+          default: 0
+          timeout: 10
+          entries:
+            - name: "Try DjibrilOS 1.0 (Live)"
+              linux: "/images/pxeboot/vmlinuz quiet rhgb root=live:CDLABEL=DjibrilOS-1.0-Live enforcing=0 rd.live.image"
+              initrd: "/images/pxeboot/initrd.img"
+            - name: "Try DjibrilOS 1.0 (Basic Graphics Mode)"
+              linux: "/images/pxeboot/vmlinuz quiet rhgb root=live:CDLABEL=DjibrilOS-1.0-Live enforcing=0 rd.live.image nomodeset"
+              initrd: "/images/pxeboot/initrd.img"
+        EOF
+
   # 4. Applications Flatpak
   - type: default-flatpaks
     configurations:
