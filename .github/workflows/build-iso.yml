@@ -14,18 +14,33 @@ jobs:
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
           sudo docker image prune --all --force
 
-      - name: Telechargement + Correctif Ventoy + Theme GRUB Vert
+      - name: Telechargement + DjibrilOS 1.1 + Wallpaper Defaut + Anaconda + Autologin
         run: |
           sudo podman pull ghcr.io/djibril33445/djibrilos:latest
           cat << 'EOF' > Dockerfile.efi
           FROM ghcr.io/djibril33445/djibrilos:latest
           RUN set -e && \
-              dnf install -y grub2-efi-x64 shim-x64 dracut-live && \
-              mkdir -p /var/tmp /tmp /var/roothome /boot/efi/EFI /boot/grub2/themes/djibrilos && \
+              dnf install -y grub2-efi-x64 shim-x64 dracut-live anaconda-live anaconda-webui && \
+              mkdir -p /var/tmp /tmp /var/roothome /var/home/DjibrilOSlive/Desktop /etc/xdg/autostart /boot/efi/EFI /boot/grub2/themes/djibrilos /usr/lib/bootc-image-builder && \
+              useradd -m -d /var/home/DjibrilOSlive -G wheel DjibrilOSlive && \
+              passwd -d DjibrilOSlive && \
+              printf "\n[Autologin]\nUser=DjibrilOSlive\nSession=plasma\n" >> /etc/sddm.conf.d/djibrilos.conf && \
+              printf "[Desktop Entry]\nType=Application\nName=Set DjibrilOS Wallpaper\nExec=plasma-apply-wallpaperimage /usr/share/wallpapers/DjibrilOS\nOnlyShowIn=KDE;\n" > /etc/xdg/autostart/set-djibrilos-wallpaper.desktop && \
+              G1="https://github" && \
+              G2=".com/djibril33445/Djibril-OS" && \
+              sed -i "s|Website=.*|Website=${G1}${G2}|g" /etc/xdg/kcm-about-distrorc && \
+              sed -i 's/DjibrilOS Remix/DjibrilOS/g; s/1\.0/1.1/g' /usr/lib/os-release /etc/os-release && \
+              cp /usr/share/applications/liveinst.desktop /var/home/DjibrilOSlive/Desktop/liveinst.desktop 2>/dev/null || true && \
+              sed -i 's/Name=.*/Name=Install DjibrilOS 1.1/g; s/Icon=.*/Icon=djibrilos-icon-light/g' /var/home/DjibrilOSlive/Desktop/liveinst.desktop 2>/dev/null || true && \
+              chmod +x /var/home/DjibrilOSlive/Desktop/liveinst.desktop 2>/dev/null || true && \
+              chown -R DjibrilOSlive:DjibrilOSlive /var/home/DjibrilOSlive && \
               cp -a /usr/lib/efi/*/*/EFI/* /boot/efi/EFI/ && \
-              cp /usr/share/wallpapers/DjibrilOS/contents/images/1920x1080_dark.png /boot/grub2/themes/djibrilos/background.png && \
-              printf 'title-text: "DjibrilOS 1.0"\ntitle-color: "#2FBF66"\ndesktop-image: "background.png"\ndesktop-color: "#141d12"\nterminal-box: "terminal_box_*.png"\n+ boot_menu {\n  left = 20%%\n  top = 35%%\n  width = 60%%\n  height = 40%%\n  item_color = "#e2f5d8"\n  selected_item_color = "#141d12"\n  selected_item_pixmap_style = "select_*.png"\n  item_height = 36\n  item_padding = 8\n  item_spacing = 6\n}\n+ label {\n  top = 82%%\n  left = 0\n  width = 100%%\n  align = "center"\n  id = "__timeout__"\n  text = "Booting DjibrilOS in %%d seconds..."\n  color = "#2FBF66"\n}\n' > /boot/grub2/themes/djibrilos/theme.txt && \
-              echo 'GRUB_THEME="/boot/grub2/themes/djibrilos/theme.txt"' >> /etc/default/grub && \
+              rsvg-convert -w 1280 -h 720 /usr/share/pixmaps/djibrilos-linux-about-dark.svg -o /boot/grub2/themes/djibrilos/background.png && \
+              printf 'title-text: "DjibrilOS 1.1"\ntitle-color: "#2FBF66"\ndesktop-image: "background.png"\ndesktop-color: "#141d12"\nterminal-box: "terminal_box_*.png"\n+ boot_menu {\n  left = 20%%\n  top = 35%%\n  width = 60%%\n  height = 40%%\n  item_color = "#e2f5d8"\n  selected_item_color = "#141d12"\n  selected_item_pixmap_style = "select_*.png"\n  item_height = 36\n  item_padding = 8\n  item_spacing = 6\n}\n+ label {\n  top = 82%%\n  left = 0\n  width = 100%%\n  align = "center"\n  id = "__timeout__"\n  text = "Booting DjibrilOS 1.1 in %%d seconds..."\n  color = "#2FBF66"\n}\n' > /boot/grub2/themes/djibrilos/theme.txt && \
+              printf 'GRUB_TIMEOUT_STYLE=menu\nGRUB_TIMEOUT=2\nGRUB_THEME="/boot/grub2/themes/djibrilos/theme.txt"\n' >> /etc/default/grub && \
+              sed -i 's/timeout: 10/timeout: 2/g; s/1\.0/1.1/g' /usr/lib/bootc-image-builder/iso.yaml && \
+              sed -i 's/TitleVerticalAlignment=.*/TitleVerticalAlignment=.35/g' /usr/share/plymouth/themes/spinner/spinner.plymouth && \
+              sed -i 's/DialogVerticalAlignment=.*/DialogVerticalAlignment=.58/g' /usr/share/plymouth/themes/spinner/spinner.plymouth && \
               KVER=$(ls /lib/modules | head -n 1) && \
               dracut --force --tmpdir /tmp --kver "$KVER" --add "dmsquash-live livenet" "/lib/modules/$KVER/initramfs.img" && \
               dnf clean all
@@ -41,13 +56,12 @@ jobs:
       - name: Renommer et verifier l'ISO
         run: |
           mkdir -p output
-          sudo mv "${{ steps.build.outputs.iso-dest }}" output/DjibrilOS-1.0-Live.iso
-          (cd output && sha256sum DjibrilOS-1.0-Live.iso | tee DjibrilOS-1.0-Live.iso-CHECKSUM)
+          sudo mv "${{ steps.build.outputs.iso-dest }}" output/DjibrilOS-1.1-Live.iso
+          (cd output && sha256sum DjibrilOS-1.1-Live.iso | tee DjibrilOS-1.1-Live.iso-CHECKSUM)
 
       - name: Upload Live ISO dans Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: DjibrilOS-1.0-Live-ISO
+          name: DjibrilOS-1.1-Live-ISO
           path: output/
           retention-days: 5
-
