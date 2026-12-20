@@ -9,59 +9,59 @@ jobs:
       contents: read
       packages: read
     steps:
-      - name: Nettoyage espace disque GitHub
+      - name: Clean disk
         run: |
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
           sudo docker image prune --all --force
 
-      - name: Telechargement + DjibrilOS 1.1 + Wallpaper Defaut + Anaconda + Autologin
+      - name: Build DjibrilOS 1.2 Image
         run: |
           sudo podman pull ghcr.io/djibril33445/djibrilos:latest
           cat << 'EOF' > Dockerfile.efi
           FROM ghcr.io/djibril33445/djibrilos:latest
           RUN set -e && \
-              dnf install -y grub2-efi-x64 shim-x64 dracut-live anaconda-live anaconda-webui && \
-              mkdir -p /var/tmp /tmp /var/roothome /var/home/DjibrilOSlive/Desktop /etc/xdg/autostart /boot/efi/EFI /boot/grub2/themes/djibrilos /usr/lib/bootc-image-builder && \
-              useradd -m -d /var/home/DjibrilOSlive -G wheel DjibrilOSlive && \
-              passwd -d DjibrilOSlive && \
+              dnf install -y grub2-efi-x64 shim-x64 dracut-live calamares qt6-qt5compat && \
+              dnf remove -y plasma-welcome || true && \
+              mkdir -p /var/tmp /tmp /var/roothome /var/home/DjibrilOSlive/.config /var/home/DjibrilOSlive/Desktop /etc/tmpfiles.d /etc/plasmalogin.conf.d /etc/calamares/branding/djibrilos /etc/calamares/modules /boot/efi/EFI /boot/grub2/themes/djibrilos /usr/lib/bootc-image-builder && \
+              useradd -M -d /var/home/DjibrilOSlive -G wheel DjibrilOSlive && passwd -d DjibrilOSlive && \
+              printf "d /var/home/DjibrilOSlive 0755 DjibrilOSlive DjibrilOSlive -\nZ /var/home/DjibrilOSlive - DjibrilOSlive DjibrilOSlive -\n" > /etc/tmpfiles.d/live.conf && \
               printf "\n[Autologin]\nUser=DjibrilOSlive\nSession=plasma\n" >> /etc/sddm.conf.d/djibrilos.conf && \
-              printf "[Desktop Entry]\nType=Application\nName=Set DjibrilOS Wallpaper\nExec=plasma-apply-wallpaperimage /usr/share/wallpapers/DjibrilOS\nOnlyShowIn=KDE;\n" > /etc/xdg/autostart/set-djibrilos-wallpaper.desktop && \
-              G1="https://github" && \
-              G2=".com/djibril33445/Djibril-OS" && \
+              printf "[Autologin]\nUser=DjibrilOSlive\nSession=plasma\n" > /etc/plasmalogin.conf.d/djibrilos.conf && \
+              printf "[Containments][1][Wallpaper][org.kde.image][General]\nImage=/usr/share/wallpapers/DjibrilOS/\n" > /var/home/DjibrilOSlive/.config/plasma-org.kde.plasma.desktop-appletsrc && \
+              cp /usr/share/pixmaps/djibrilos-icon-light.svg /etc/calamares/branding/djibrilos/logo.svg && \
+              printf 'componentName: djibrilos\nwelcomeStyleCalamares: false\nwindowSize: 980px,620px\nstrings:\n  productName: "DjibrilOS"\n  shortProductName: "DjibrilOS"\n  version: "1.2"\n  shortVersion: "1.2"\n  versionedName: "DjibrilOS 1.2"\n  shortVersionedName: "DjibrilOS 1.2"\n  bootloaderEntryName: "DjibrilOS"\nimages:\n  productLogo: "logo.svg"\n  productIcon: "logo.svg"\n  productWelcome: "logo.svg"\nstyle:\n  sidebarBackground: "#f5f0f7"\n  sidebarText: "#1d1b20"\n  sidebarTextSelect: "#ffffff"\n  sidebarTextHighlight: "#2FBF66"\nslideshow: "show.qml"\n' > /etc/calamares/branding/djibrilos/branding.desc && \
+              printf 'QWidget{font-family:"Google Sans Flex",sans-serif;background:#f7f2fa;color:#1d1b20}QPushButton{background:#2FBF66;color:#fff;border:none;border-radius:20px;padding:10px 22px;font-weight:bold}QLineEdit,QComboBox{background:#fff;border:2px solid #cac4d0;border-radius:14px;padding:6px 10px}\n' > /etc/calamares/branding/djibrilos/stylesheet.qss && \
+              printf 'import QtQuick 2.15\nimport calamares.slideshow 1.0\nPresentation{Rectangle{anchors.fill:parent;color:"#f7f2fa";Row{anchors.centerIn:parent;spacing:60;Column{anchors.verticalCenter:parent.verticalCenter;Text{text:"Setting up\\nyour desktop...";font.pixelSize:40;font.bold:true;color:"#1d1b20"}Text{text:"Installing DjibrilOS 1.2 Material 3 Expressive...";font.pixelSize:15;color:"#49454f"}}Rectangle{width:150;height:150;radius:48;color:"#2FBF66";Text{anchors.centerIn:parent;text:"DjibrilOS\\n1.2";horizontalAlignment:Text.AlignHCenter;font.pixelSize:24;font.bold:true;color:"#fff"}}}}}\n' > /etc/calamares/branding/djibrilos/show.qml && \
+              printf 'mode: required\nmethod: legacy\nlabels:\n  step: "Thème Couleur"\nitems:\n  - id: green\n    name: "Vert DjibrilOS"\n    description: "Thème officiel vert (#2FBF66)"\n  - id: blue\n    name: "Bleu"\n    description: "Thème bleu (#3B82F6)"\n  - id: red\n    name: "Rouge"\n    description: "Thème rouge (#EF4444)"\n  - id: yellow\n    name: "Jaune"\n    description: "Thème jaune (#EAB308)"\n  - id: purple\n    name: "Violet"\n    description: "Thème violet (#6750A4)"\n' > /etc/calamares/modules/packagechooser.conf && \
+              printf 'modules-search: [ local, /usr/lib64/calamares/modules ]\nsequence:\n  - show: [ welcome, locale, keyboard, packagechooser, partition, users, summary ]\n  - exec: [ partition, mount, unpackfs, machineid, fstab, locale, keyboard, localecfg, users, displaymanager, networkcfg, hwclock, shellprocess@theme, bootloader, umount ]\n  - show: [ finished ]\nbranding: djibrilos\nprompt-install: true\ndont-chroot: false\n' > /etc/calamares/settings.conf && \
+              printf 'dontChroot: false\nscript:\n  - "RGB=47,191,102; case @@packagechooser_packagechooser@@ in *blue*) RGB=59,130,246;; *red*) RGB=239,68,68;; *yellow*) RGB=234,179,8;; *purple*) RGB=103,80,164;; esac; printf \\"\\n[General]\\nAccentColor=$RGB\\naccentColorFromWallpaper=false\\n\\" >> /etc/xdg/kdeglobals"\n' > /etc/calamares/modules/shellprocess_theme.conf && \
+              printf "[Desktop Entry]\nType=Application\nName=Install DjibrilOS 1.2\nIcon=djibrilos-icon-light\nExec=sudo calamares\nTerminal=false\nCategories=System;\n" > /var/home/DjibrilOSlive/Desktop/install-djibrilos.desktop && \
+              chmod +x /var/home/DjibrilOSlive/Desktop/install-djibrilos.desktop && \
+              G1="https://github" && G2=".com/djibril33445/Djibril-OS" && \
               sed -i "s|Website=.*|Website=${G1}${G2}|g" /etc/xdg/kcm-about-distrorc && \
-              sed -i 's/DjibrilOS Remix/DjibrilOS/g; s/1\.0/1.1/g' /usr/lib/os-release /etc/os-release && \
-              cp /usr/share/applications/liveinst.desktop /var/home/DjibrilOSlive/Desktop/liveinst.desktop 2>/dev/null || true && \
-              sed -i 's/Name=.*/Name=Install DjibrilOS 1.1/g; s/Icon=.*/Icon=djibrilos-icon-light/g' /var/home/DjibrilOSlive/Desktop/liveinst.desktop 2>/dev/null || true && \
-              chmod +x /var/home/DjibrilOSlive/Desktop/liveinst.desktop 2>/dev/null || true && \
+              sed -i 's/DjibrilOS Remix/DjibrilOS/g; s/1\.0/1.2/g; s/1\.1/1.2/g' /usr/lib/os-release /etc/os-release && \
               chown -R DjibrilOSlive:DjibrilOSlive /var/home/DjibrilOSlive && \
               cp -a /usr/lib/efi/*/*/EFI/* /boot/efi/EFI/ && \
               rsvg-convert -w 1280 -h 720 /usr/share/pixmaps/djibrilos-linux-about-dark.svg -o /boot/grub2/themes/djibrilos/background.png && \
-              printf 'title-text: "DjibrilOS 1.1"\ntitle-color: "#2FBF66"\ndesktop-image: "background.png"\ndesktop-color: "#141d12"\nterminal-box: "terminal_box_*.png"\n+ boot_menu {\n  left = 20%%\n  top = 35%%\n  width = 60%%\n  height = 40%%\n  item_color = "#e2f5d8"\n  selected_item_color = "#141d12"\n  selected_item_pixmap_style = "select_*.png"\n  item_height = 36\n  item_padding = 8\n  item_spacing = 6\n}\n+ label {\n  top = 82%%\n  left = 0\n  width = 100%%\n  align = "center"\n  id = "__timeout__"\n  text = "Booting DjibrilOS 1.1 in %%d seconds..."\n  color = "#2FBF66"\n}\n' > /boot/grub2/themes/djibrilos/theme.txt && \
+              printf 'title-text: "DjibrilOS 1.2"\ntitle-color: "#2FBF66"\ndesktop-image: "background.png"\ndesktop-color: "#141d12"\n+ boot_menu {\n  left = 20%%\n  top = 35%%\n  width = 60%%\n  height = 40%%\n  item_color = "#e2f5d8"\n  selected_item_color = "#141d12"\n  item_height = 36\n}\n' > /boot/grub2/themes/djibrilos/theme.txt && \
               printf 'GRUB_TIMEOUT_STYLE=menu\nGRUB_TIMEOUT=2\nGRUB_THEME="/boot/grub2/themes/djibrilos/theme.txt"\n' >> /etc/default/grub && \
-              sed -i 's/timeout: 10/timeout: 2/g; s/1\.0/1.1/g' /usr/lib/bootc-image-builder/iso.yaml && \
-              sed -i 's/TitleVerticalAlignment=.*/TitleVerticalAlignment=.35/g' /usr/share/plymouth/themes/spinner/spinner.plymouth && \
-              sed -i 's/DialogVerticalAlignment=.*/DialogVerticalAlignment=.58/g' /usr/share/plymouth/themes/spinner/spinner.plymouth && \
+              sed -i 's/timeout: 10/timeout: 2/g; s/1\.0/1.2/g; s/1\.1/1.2/g' /usr/lib/bootc-image-builder/iso.yaml && \
+              sed -i 's/TitleVerticalAlignment=.*/TitleVerticalAlignment=.35/g; s/DialogVerticalAlignment=.*/DialogVerticalAlignment=.58/g' /usr/share/plymouth/themes/spinner/spinner.plymouth && \
               KVER=$(ls /lib/modules | head -n 1) && \
               dracut --force --tmpdir /tmp --kver "$KVER" --add "dmsquash-live livenet" "/lib/modules/$KVER/initramfs.img" && \
               dnf clean all
           EOF
           sudo podman build -t localhost/djibrilos-efi:latest -f Dockerfile.efi .
 
-      - name: Build Live ISO avec Titanoboa
+      - name: Build Live ISO
         id: build
         uses: ublue-os/titanoboa@main
         with:
           image-ref: localhost/djibrilos-efi:latest
 
-      - name: Renommer et verifier l'ISO
-        run: |
-          mkdir -p output
-          sudo mv "${{ steps.build.outputs.iso-dest }}" output/DjibrilOS-1.1-Live.iso
-          (cd output && sha256sum DjibrilOS-1.1-Live.iso | tee DjibrilOS-1.1-Live.iso-CHECKSUM)
-
-      - name: Upload Live ISO dans Artifacts
+      - name: Upload ISO
         uses: actions/upload-artifact@v4
         with:
-          name: DjibrilOS-1.1-Live-ISO
-          path: output/
+          name: DjibrilOS-1.2-Live-ISO
+          path: ${{ steps.build.outputs.iso-dest }}
           retention-days: 5
