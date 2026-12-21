@@ -9,16 +9,287 @@ jobs:
       contents: read
       packages: read
     steps:
+      - name: Create Calamares branding files
+        run: |
+          mkdir -p calamares/branding/djibrilos calamares/modules
+          cat > calamares/branding/djibrilos/branding.desc << 'DJIBRILOS_EOF_0'
+          ---
+          componentName: djibrilos
+          welcomeStyleCalamares: false
+          welcomeExpandingLogo: true
+          windowExpanding: normal
+          windowSize: 1000px,640px
+          windowPlacement: center
+
+          strings:
+            productName: "DjibrilOS"
+            shortProductName: "DjibrilOS"
+            version: "1.3"
+            shortVersion: "1.3"
+            versionedName: "DjibrilOS 1.3"
+            shortVersionedName: "DjibrilOS 1.3"
+            bootloaderEntryName: "DjibrilOS"
+            productUrl: "https://github.com/djibril33445/Djibril-OS"
+            supportUrl: "https://github.com/djibril33445/Djibril-OS"
+            releaseNotesUrl: "https://github.com/djibril33445/Djibril-OS"
+
+          images:
+            productLogo: "logo.svg"
+            productIcon: "logo.svg"
+            productWelcome: "logo.svg"
+
+          slideshow: "show.qml"
+          slideshowAPI: 2
+
+          style:
+            sidebarBackground: "#2F3A2B"
+            sidebarText: "#D6F5B8"
+            sidebarTextSelect: "#1F2A1B"
+            sidebarTextHighlight: "#C8EBAB"
+          DJIBRILOS_EOF_0
+          cat > calamares/branding/djibrilos/stylesheet.qss << 'DJIBRILOS_EOF_1'
+          * { font-family: "Google Sans Flex", "Google Sans", sans-serif; }
+          QWidget { background: #F2F6E8; color: #1B2118; font-size: 14px; }
+          QLabel, QCheckBox, QRadioButton { background: transparent; }
+          QPushButton { background: #2E7D57; color: #FFFFFF; border: none; border-radius: 20px; padding: 10px 26px; font-weight: 600; }
+          QPushButton:hover { background: #256B49; }
+          QPushButton:disabled { background: #D6E0C2; color: #7A8873; }
+          QLineEdit, QComboBox, QSpinBox, QPlainTextEdit, QTextEdit { background: #FFFFFF; border: 2px solid #A9B898; border-radius: 14px; padding: 6px 12px; }
+          QLineEdit:focus, QComboBox:focus { border-color: #2E7D57; }
+          QListView, QTreeView, QTableView { background: #FFFFFF; border: 2px solid #D6E0C2; border-radius: 14px; }
+          QListView::item:selected, QTreeView::item:selected { background: #C8EBAB; color: #1F2A1B; }
+          QProgressBar { background: #D6E0C2; border: none; border-radius: 7px; text-align: center; color: #1B2118; min-height: 14px; }
+          QProgressBar::chunk { background: #2E7D57; border-radius: 7px; }
+          QCheckBox::indicator { width: 20px; height: 20px; border: 2px solid #2E7D57; border-radius: 6px; background: #FFFFFF; }
+          QCheckBox::indicator:checked { background: #2E7D57; }
+          QRadioButton::indicator { width: 18px; height: 18px; border: 2px solid #2E7D57; border-radius: 11px; background: #FFFFFF; }
+          QRadioButton::indicator:checked { background: #2E7D57; }
+          QScrollBar:vertical { background: transparent; width: 12px; }
+          QScrollBar::handle:vertical { background: #A9B898; border-radius: 6px; min-height: 30px; }
+          QScrollBar::add-line, QScrollBar::sub-line { height: 0; width: 0; }
+          DJIBRILOS_EOF_1
+          cat > calamares/branding/djibrilos/show.qml << 'DJIBRILOS_EOF_2'
+          import QtQuick 2.15
+          import calamares.slideshow 1.0
+
+          Presentation {
+              id: presentation
+
+              Slide {
+                  id: slide
+                  property int idx: 0
+                  readonly property var titles: ["Installation du\nsystème…", "Material 3\nExpressive", "KDE Plasma 6,\nmodifiable"]
+                  readonly property var texts: ["DjibrilOS 1.3 s’installe sur ton ordinateur, ça ne prend qu’un moment.", "Des formes douces, du vert partout et une typo qui a du caractère.", "Basée sur Fedora Kinoite, avec KDE Plasma qui fonctionne et des réglages enregistrés."]
+
+                  Rectangle {
+                      anchors.fill: parent
+                      color: "#F2F6E8"
+
+                      Column {
+                          id: txt
+                          anchors.left: parent.left
+                          anchors.leftMargin: 56
+                          anchors.verticalCenter: parent.verticalCenter
+                          spacing: 18
+                          opacity: 1
+                          Text { text: slide.titles[slide.idx]; font.family: "Google Sans Flex"; font.pixelSize: 46; color: "#1B2118"; lineHeight: 1.15 }
+                          Text { text: slide.texts[slide.idx]; font.family: "Google Sans Flex"; font.pixelSize: 17; color: "#4A5A44"; width: 400; wrapMode: Text.WordWrap }
+                      }
+
+                      SequentialAnimation {
+                          id: swap
+                          NumberAnimation { target: txt; property: "opacity"; to: 0; duration: 350 }
+                          ScriptAction { script: slide.idx = (slide.idx + 1) % slide.titles.length }
+                          NumberAnimation { target: txt; property: "opacity"; to: 1; duration: 350 }
+                      }
+                      Timer { interval: 6500; running: presentation.activatedInCalamares; repeat: true; onTriggered: swap.start() }
+
+                      Item {
+                          width: 270; height: 270
+                          anchors.right: parent.right
+                          anchors.rightMargin: 90
+                          anchors.verticalCenter: parent.verticalCenter
+                          anchors.verticalCenterOffset: -30
+                          Rectangle { anchors.fill: parent; radius: width / 2; color: "#C8EBAB" }
+                          Canvas {
+                              id: cookie
+                              anchors.fill: parent
+                              antialiasing: true
+                              onPaint: {
+                                  var c = getContext("2d"); c.reset();
+                                  c.fillStyle = "#2F3A2B"; c.beginPath();
+                                  for (var i = 0; i <= 360; i++) {
+                                      var t = i * Math.PI / 180, r = 112 * (1 + 0.06 * Math.cos(8 * t));
+                                      var x = 135 + r * Math.cos(t), y = 135 + r * Math.sin(t);
+                                      if (i === 0) c.moveTo(x, y); else c.lineTo(x, y);
+                                  }
+                                  c.closePath(); c.fill();
+                              }
+                              RotationAnimator on rotation { from: 0; to: 45; duration: 8000; loop: Animation.Infinite; running: presentation.activatedInCalamares }
+                          }
+                          Text { anchors.centerIn: parent; text: "D"; font.family: "Google Sans Flex"; font.weight: Font.Black; font.pixelSize: 140; color: "#D6F5B8" }
+                      }
+
+                      Canvas {
+                          id: wave
+                          width: 380; height: 28
+                          anchors.right: parent.right
+                          anchors.rightMargin: 56
+                          anchors.bottom: parent.bottom
+                          anchors.bottomMargin: 40
+                          property real phase: 0
+                          onPaint: {
+                              var c = getContext("2d"); c.reset();
+                              c.lineWidth = 5; c.lineCap = "round";
+                              c.strokeStyle = "#D6E0C2"; c.beginPath(); c.moveTo(250, 14); c.lineTo(376, 14); c.stroke();
+                              c.strokeStyle = "#2E7D57"; c.beginPath();
+                              for (var x = 4; x <= 240; x += 2) {
+                                  var y = 14 + 6 * Math.sin(x / 18 + phase);
+                                  if (x === 4) c.moveTo(x, y); else c.lineTo(x, y);
+                              }
+                              c.stroke();
+                          }
+                          Timer { interval: 40; running: presentation.activatedInCalamares; repeat: true; onTriggered: { wave.phase += 0.25; wave.requestPaint(); } }
+                      }
+                  }
+              }
+          }
+          DJIBRILOS_EOF_2
+          cat > calamares/branding/djibrilos/welcomeq.qml << 'DJIBRILOS_EOF_3'
+          import QtQuick 2.15
+          import QtQuick.Controls 2.15
+          import io.calamares.core 1.0
+
+          Rectangle {
+              id: root
+              color: "#F2F6E8"
+
+              Item {
+                  id: art
+                  width: 300; height: 300
+                  anchors.left: parent.left
+                  anchors.leftMargin: 90
+                  anchors.verticalCenter: parent.verticalCenter
+                  Rectangle { anchors.fill: parent; radius: width / 2; color: "#C8EBAB" }
+                  Canvas {
+                      anchors.fill: parent
+                      antialiasing: true
+                      onPaint: {
+                          var c = getContext("2d"); c.reset();
+                          c.fillStyle = "#2F3A2B"; c.beginPath();
+                          for (var i = 0; i <= 360; i++) {
+                              var t = i * Math.PI / 180, r = 125 * (1 + 0.06 * Math.cos(8 * t));
+                              var x = 150 + r * Math.cos(t), y = 150 + r * Math.sin(t);
+                              if (i === 0) c.moveTo(x, y); else c.lineTo(x, y);
+                          }
+                          c.closePath(); c.fill();
+                      }
+                      RotationAnimator on rotation { from: 0; to: 45; duration: 12000; loop: Animation.Infinite }
+                  }
+                  Text { anchors.centerIn: parent; text: "D"; font.family: "Google Sans Flex"; font.weight: Font.Black; font.pixelSize: 155; color: "#D6F5B8" }
+                  Rectangle { width: 46; height: 46; radius: 23; color: "#55997A"; x: -30; y: 30 }
+                  Rectangle { width: 22; height: 22; radius: 11; color: "#A9B898"; x: 300; y: 60 }
+                  Rectangle { width: 30; height: 30; radius: 15; color: "#2E7D57"; x: 260; y: 290 }
+              }
+
+              Column {
+                  anchors.left: art.right
+                  anchors.leftMargin: 100
+                  anchors.right: parent.right
+                  anchors.rightMargin: 70
+                  anchors.verticalCenter: parent.verticalCenter
+                  spacing: 24
+                  Text { text: "Salut !"; font.family: "Google Sans Flex"; font.weight: Font.Light; font.pixelSize: 64; color: "#1B2118" }
+                  Text {
+                      width: parent.width
+                      text: "Bienvenue dans l’installeur de DjibrilOS 1.3. On va installer le système complet, en Material 3 Expressive, automatiquement et sans effort."
+                      font.family: "Google Sans Flex"; font.pixelSize: 18; lineHeight: 1.5; color: "#4A5A44"; wrapMode: Text.WordWrap
+                  }
+                  Button {
+                      text: "Commencer  →"
+                      onClicked: ViewManager.next()
+                      contentItem: Text { text: parent.text; color: "#D6F5B8"; font.family: "Google Sans Flex"; font.pixelSize: 17; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                      background: Rectangle { implicitWidth: 230; implicitHeight: 56; radius: 28; color: "#2F3A2B" }
+                  }
+              }
+          }
+          DJIBRILOS_EOF_3
+          cat > calamares/modules/welcomeq.conf << 'DJIBRILOS_EOF_4'
+          ---
+          qmlSearch: both
+          DJIBRILOS_EOF_4
+          cat > calamares/modules/packagechooser.conf << 'DJIBRILOS_EOF_5'
+          mode: required
+          method: legacy
+          labels:
+            step: "Thème Couleur"
+          items:
+            - id: green
+              name: "Vert DjibrilOS"
+              description: "Thème officiel vert (#2FBF66)"
+            - id: blue
+              name: "Bleu"
+              description: "Thème bleu (#3B82F6)"
+            - id: red
+              name: "Rouge"
+              description: "Thème rouge (#EF4444)"
+            - id: yellow
+              name: "Jaune"
+              description: "Thème jaune (#EAB308)"
+            - id: purple
+              name: "Violet"
+              description: "Thème violet (#6750A4)"
+          DJIBRILOS_EOF_5
+          cat > calamares/modules/shellprocess_theme.conf << 'DJIBRILOS_EOF_6'
+          ---
+          dontChroot: false
+          script:
+            - |-
+              RGB=47,191,102
+              case @@packagechooser_packagechooser@@ in
+                *blue*) RGB=59,130,246;;
+                *red*) RGB=239,68,68;;
+                *yellow*) RGB=234,179,8;;
+                *purple*) RGB=103,80,164;;
+              esac
+              printf '\n[General]\nAccentColor=%s\naccentColorFromWallpaper=false\n' "$RGB" >> /etc/xdg/kdeglobals
+          DJIBRILOS_EOF_6
+          cat > calamares/modules/unpackfs.conf << 'DJIBRILOS_EOF_7'
+          ---
+          unpack:
+            - source: "/run/initramfs/live/LiveOS/squashfs.img"
+              sourcefs: "squashfs"
+              destination: ""
+          DJIBRILOS_EOF_7
+          cat > calamares/settings.conf << 'DJIBRILOS_EOF_8'
+          modules-search: [ local, /usr/lib64/calamares/modules ]
+
+          instances:
+            - id: theme
+              module: shellprocess
+              config: shellprocess_theme.conf
+
+          sequence:
+            - show: [ @WEL@, locale, keyboard, packagechooser, partition, users, summary ]
+            - exec: [ partition, mount, unpackfs, machineid, fstab, locale, keyboard, localecfg, users, displaymanager, networkcfg, hwclock, shellprocess@theme, bootloader, umount ]
+            - show: [ finished ]
+
+          branding: djibrilos
+          prompt-install: true
+          dont-chroot: false
+          DJIBRILOS_EOF_8
+
       - name: Clean disk
         run: |
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
           sudo docker image prune --all --force
 
-      - name: Build DjibrilOS 1.2 Image
+      - name: Build DjibrilOS 1.3 Image
         run: |
           sudo podman pull ghcr.io/djibril33445/djibrilos:latest
           cat << 'EOF' > Dockerfile.efi
           FROM ghcr.io/djibril33445/djibrilos:latest
+          COPY calamares/ /tmp/calamares-src/
           RUN set -e && \
               dnf install -y grub2-efi-x64 shim-x64 dracut-live calamares qt6-qt5compat && \
               dnf remove -y plasma-welcome || true && \
@@ -28,24 +299,24 @@ jobs:
               printf "\n[Autologin]\nUser=DjibrilOSlive\nSession=plasma\n" >> /etc/sddm.conf.d/djibrilos.conf && \
               printf "[Autologin]\nUser=DjibrilOSlive\nSession=plasma\n" > /etc/plasmalogin.conf.d/djibrilos.conf && \
               printf "[Containments][1][Wallpaper][org.kde.image][General]\nImage=/usr/share/wallpapers/DjibrilOS/\n" > /var/home/DjibrilOSlive/.config/plasma-org.kde.plasma.desktop-appletsrc && \
+              cp -a /tmp/calamares-src/branding/djibrilos/. /etc/calamares/branding/djibrilos/ && \
               cp /usr/share/pixmaps/djibrilos-icon-light.svg /etc/calamares/branding/djibrilos/logo.svg && \
-              printf 'componentName: djibrilos\nwelcomeStyleCalamares: false\nwindowSize: 980px,620px\nstrings:\n  productName: "DjibrilOS"\n  shortProductName: "DjibrilOS"\n  version: "1.2"\n  shortVersion: "1.2"\n  versionedName: "DjibrilOS 1.2"\n  shortVersionedName: "DjibrilOS 1.2"\n  bootloaderEntryName: "DjibrilOS"\nimages:\n  productLogo: "logo.svg"\n  productIcon: "logo.svg"\n  productWelcome: "logo.svg"\nstyle:\n  sidebarBackground: "#f5f0f7"\n  sidebarText: "#1d1b20"\n  sidebarTextSelect: "#ffffff"\n  sidebarTextHighlight: "#2FBF66"\nslideshow: "show.qml"\n' > /etc/calamares/branding/djibrilos/branding.desc && \
-              printf 'QWidget{font-family:"Google Sans Flex",sans-serif;background:#f7f2fa;color:#1d1b20}QPushButton{background:#2FBF66;color:#fff;border:none;border-radius:20px;padding:10px 22px;font-weight:bold}QLineEdit,QComboBox{background:#fff;border:2px solid #cac4d0;border-radius:14px;padding:6px 10px}\n' > /etc/calamares/branding/djibrilos/stylesheet.qss && \
-              printf 'import QtQuick 2.15\nimport calamares.slideshow 1.0\nPresentation{Rectangle{anchors.fill:parent;color:"#f7f2fa";Row{anchors.centerIn:parent;spacing:60;Column{anchors.verticalCenter:parent.verticalCenter;Text{text:"Setting up\\nyour desktop...";font.pixelSize:40;font.bold:true;color:"#1d1b20"}Text{text:"Installing DjibrilOS 1.2 Material 3 Expressive...";font.pixelSize:15;color:"#49454f"}}Rectangle{width:150;height:150;radius:48;color:"#2FBF66";Text{anchors.centerIn:parent;text:"DjibrilOS\\n1.2";horizontalAlignment:Text.AlignHCenter;font.pixelSize:24;font.bold:true;color:"#fff"}}}}}\n' > /etc/calamares/branding/djibrilos/show.qml && \
-              printf 'mode: required\nmethod: legacy\nlabels:\n  step: "Thème Couleur"\nitems:\n  - id: green\n    name: "Vert DjibrilOS"\n    description: "Thème officiel vert (#2FBF66)"\n  - id: blue\n    name: "Bleu"\n    description: "Thème bleu (#3B82F6)"\n  - id: red\n    name: "Rouge"\n    description: "Thème rouge (#EF4444)"\n  - id: yellow\n    name: "Jaune"\n    description: "Thème jaune (#EAB308)"\n  - id: purple\n    name: "Violet"\n    description: "Thème violet (#6750A4)"\n' > /etc/calamares/modules/packagechooser.conf && \
-              printf 'modules-search: [ local, /usr/lib64/calamares/modules ]\nsequence:\n  - show: [ welcome, locale, keyboard, packagechooser, partition, users, summary ]\n  - exec: [ partition, mount, unpackfs, machineid, fstab, locale, keyboard, localecfg, users, displaymanager, networkcfg, hwclock, shellprocess@theme, bootloader, umount ]\n  - show: [ finished ]\nbranding: djibrilos\nprompt-install: true\ndont-chroot: false\n' > /etc/calamares/settings.conf && \
-              printf 'dontChroot: false\nscript:\n  - "RGB=47,191,102; case @@packagechooser_packagechooser@@ in *blue*) RGB=59,130,246;; *red*) RGB=239,68,68;; *yellow*) RGB=234,179,8;; *purple*) RGB=103,80,164;; esac; printf \\"\\n[General]\\nAccentColor=$RGB\\naccentColorFromWallpaper=false\\n\\" >> /etc/xdg/kdeglobals"\n' > /etc/calamares/modules/shellprocess_theme.conf && \
-              printf "[Desktop Entry]\nType=Application\nName=Install DjibrilOS 1.2\nIcon=djibrilos-icon-light\nExec=sudo calamares\nTerminal=false\nCategories=System;\n" > /var/home/DjibrilOSlive/Desktop/install-djibrilos.desktop && \
+              cp /tmp/calamares-src/modules/*.conf /etc/calamares/modules/ && \
+              cp /tmp/calamares-src/settings.conf /etc/calamares/settings.conf && \
+              WEL=welcome && { [ -d /usr/lib64/calamares/modules/welcomeq ] && WEL=welcomeq || true; } && \
+              sed -i "s/@WEL@/$WEL/" /etc/calamares/settings.conf && \
+              rm -rf /tmp/calamares-src && \
+              printf "[Desktop Entry]\nType=Application\nName=Install DjibrilOS 1.3\nIcon=djibrilos-icon-light\nExec=sudo calamares\nTerminal=false\nCategories=System;\n" > /var/home/DjibrilOSlive/Desktop/install-djibrilos.desktop && \
               chmod +x /var/home/DjibrilOSlive/Desktop/install-djibrilos.desktop && \
               G1="https://github" && G2=".com/djibril33445/Djibril-OS" && \
               sed -i "s|Website=.*|Website=${G1}${G2}|g" /etc/xdg/kcm-about-distrorc && \
-              sed -i 's/DjibrilOS Remix/DjibrilOS/g; s/1\.0/1.2/g; s/1\.1/1.2/g' /usr/lib/os-release /etc/os-release && \
+              sed -i 's/DjibrilOS Remix/DjibrilOS/g; s/1\.0/1.3/g; s/1\.1/1.3/g; s/1\.2/1.3/g' /usr/lib/os-release /etc/os-release && \
               chown -R DjibrilOSlive:DjibrilOSlive /var/home/DjibrilOSlive && \
               cp -a /usr/lib/efi/*/*/EFI/* /boot/efi/EFI/ && \
               rsvg-convert -w 1280 -h 720 /usr/share/pixmaps/djibrilos-linux-about-dark.svg -o /boot/grub2/themes/djibrilos/background.png && \
-              printf 'title-text: "DjibrilOS 1.2"\ntitle-color: "#2FBF66"\ndesktop-image: "background.png"\ndesktop-color: "#141d12"\n+ boot_menu {\n  left = 20%%\n  top = 35%%\n  width = 60%%\n  height = 40%%\n  item_color = "#e2f5d8"\n  selected_item_color = "#141d12"\n  item_height = 36\n}\n' > /boot/grub2/themes/djibrilos/theme.txt && \
+              printf 'title-text: "DjibrilOS 1.3"\ntitle-color: "#2FBF66"\ndesktop-image: "background.png"\ndesktop-color: "#141d12"\n+ boot_menu {\n  left = 20%%\n  top = 35%%\n  width = 60%%\n  height = 40%%\n  item_color = "#e2f5d8"\n  selected_item_color = "#141d12"\n  item_height = 36\n}\n' > /boot/grub2/themes/djibrilos/theme.txt && \
               printf 'GRUB_TIMEOUT_STYLE=menu\nGRUB_TIMEOUT=2\nGRUB_THEME="/boot/grub2/themes/djibrilos/theme.txt"\n' >> /etc/default/grub && \
-              sed -i 's/timeout: 10/timeout: 2/g; s/1\.0/1.2/g; s/1\.1/1.2/g' /usr/lib/bootc-image-builder/iso.yaml && \
+              sed -i 's/timeout: 10/timeout: 2/g; s/1\.0/1.3/g; s/1\.1/1.3/g; s/1\.2/1.3/g' /usr/lib/bootc-image-builder/iso.yaml && \
               sed -i 's/TitleVerticalAlignment=.*/TitleVerticalAlignment=.35/g; s/DialogVerticalAlignment=.*/DialogVerticalAlignment=.58/g' /usr/share/plymouth/themes/spinner/spinner.plymouth && \
               KVER=$(ls /lib/modules | head -n 1) && \
               dracut --force --tmpdir /tmp --kver "$KVER" --add "dmsquash-live livenet" "/lib/modules/$KVER/initramfs.img" && \
@@ -62,6 +333,6 @@ jobs:
       - name: Upload ISO
         uses: actions/upload-artifact@v4
         with:
-          name: DjibrilOS-1.2-Live-ISO
+          name: DjibrilOS-1.3-Live-ISO
           path: ${{ steps.build.outputs.iso-dest }}
           retention-days: 5
