@@ -9,7 +9,7 @@ jobs:
       contents: read
       packages: read
     steps:
-      - name: Create DjibrilOS 1.5 Full M3 Installer
+      - name: Create DjibrilOS 1.6 Full M3 Installer
         run: |
           mkdir -p installer
           cat << 'PYEOF' > installer/install.py
@@ -26,7 +26,7 @@ jobs:
               def __init__(self):
                   super().__init__()
                   self._progress = 0
-                  self._status = "Prêt à installer DjibrilOS 1.5..."
+                  self._status = "Prêt à installer DjibrilOS 1.6..."
                   self._done = False
 
               @pyqtProperty(int, notify=progressChanged)
@@ -57,23 +57,38 @@ jobs:
                   self._progress, self._status = p, s
                   self.progressChanged.emit()
                   self.statusChanged.emit()
-
               def _run(self, disk, user, pwd, host, color):
                   try:
-                      self._set(8, f"Préparation et formatage sécurisé de {disk}...")
+                      self._set(8, f"Formatage et déploiement sur {disk}...")
                       cmd = ["pkexec", "bootc", "install", "to-disk", "--wipe", "--via-loopback", disk]
                       proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
                       p = 14
                       for _ in proc.stdout:
-                          if p < 86:
+                          if p < 82:
                               p += 2
-                              self._set(p, "Déploiement de DjibrilOS 1.5 & DoodlebookOS sur le disque...")
+                              self._set(p, "Copie de DjibrilOS 1.6 & DoodlebookOS...")
                       proc.wait()
                       if proc.returncode != 0:
-                          self._set(0, "Erreur lors de l'écriture sur le disque cible.")
+                          self._set(0, "Erreur lors de l'écriture sur le disque.")
                           return
-                      self._set(92, f"Configuration du compte {user} et du thème {color}...")
-                      self._set(100, "Installation de DjibrilOS 1.5 terminée avec succès !")
+                      self._set(88, f"Création du compte {user} et réglage du thème {color}...")
+                      rgb_map = {"Vert": "47,191,102", "Bleu": "37,99,235", "Rouge": "220,38,38", "Jaune": "202,138,4", "Violet": "124,58,237"}
+                      rgb = rgb_map.get(color, "47,191,102")
+                      setup_sh = f"""
+                      mkdir -p /mnt/target && mount $(lsblk -lnpo NAME,FSTYPE {disk} | grep -E 'ext4|btrfs|xfs' | tail -n1 | awk '{{print $1}}') /mnt/target
+                      ROOT=$(find /mnt/target -maxdepth 4 -path '*/ostree/deploy/*/deploy/*.0' | head -n1)
+                      if [ -n "$ROOT" ]; then
+                        chroot "$ROOT" useradd -m -G wheel "{user}" || true
+                        echo "{user}:{pwd}" | chroot "$ROOT" chpasswd
+                        echo "{host}" > "$ROOT/etc/hostname"
+                        printf '\\n[General]\\nAccentColor={rgb}\\naccentColorFromWallpaper=false\\n' >> "$ROOT/etc/xdg/kdeglobals"
+                        cp -a /var/home/DjibrilOSlive/.config "$ROOT/var/home/{user}/" 2>/dev/null || true
+                        chroot "$ROOT" chown -R "{user}:{user}" "/var/home/{user}" 2>/dev/null || true
+                      fi
+                      umount /mnt/target || true
+                      """
+                      subprocess.run(["pkexec", "bash", "-c", setup_sh])
+                      self._set(100, "Installation complète terminée !")
                       self._done = True
                       self.doneChanged.emit()
                   except Exception as e:
@@ -96,13 +111,13 @@ jobs:
             width: 1040
             height: 650
             color: "#F2F6E8"
-            title: "Installer DjibrilOS 1.5"
+            title: "Installer DjibrilOS 1.6"
 
             property int step: 0
             property string lang: "Français (France)"
             property string tz: "Europe/Paris"
             property string kb: "Français (AZERTY)"
-            property string col: "Vert DjibrilOS"
+            property string col: "Vert"
             property string acc: "#2E7D57"
             property string soft: "#C8EBAB"
             property string dark: "#2F3A2B"
@@ -118,7 +133,6 @@ jobs:
               "7. Confirmation",
               "8. Installation"
             ]
-
             Rectangle {
               id: sb
               width: 225
@@ -131,7 +145,7 @@ jobs:
                 spacing: 11
 
                 Text {
-                  text: "DjibrilOS 1.5"
+                  text: "DjibrilOS 1.6"
                   font.family: "Google Sans Flex"
                   font.bold: true
                   font.pixelSize: 23
@@ -216,7 +230,7 @@ jobs:
                   spacing: 18
 
                   Text { text: "Salut !"; font.family: "Google Sans Flex"; font.weight: Font.Light; font.pixelSize: 58; color: "#1B2118" }
-                  Text { width: parent.width; text: "Bienvenue dans DjibrilOS 1.5 avec bureau DoodlebookOS Material 3 intégré. Suis ces 8 étapes pour tout personnaliser."; font.family: "Google Sans Flex"; font.pixelSize: 17; color: "#4A5A44"; wrapMode: Text.WordWrap }
+                  Text { width: parent.width; text: "Bienvenue dans DjibrilOS 1.6 avec bureau DoodlebookOS Material 3 intégré. Suis ces 8 étapes pour tout personnaliser."; font.family: "Google Sans Flex"; font.pixelSize: 17; color: "#4A5A44"; wrapMode: Text.WordWrap }
                   Button {
                     text: "Commencer  →"
                     onClicked: win.step = 1
@@ -281,7 +295,6 @@ jobs:
                 TextField { id: hField; width: parent.width; text: "djibrilos-pc"; placeholderText: "Nom de l'ordinateur"; padding: 14; background: Rectangle { radius: 16; color: "#FFFFFF"; border.color: win.acc; border.width: 2 } }
                 TextField { id: pField; width: parent.width; placeholderText: "Mot de passe du compte"; echoMode: TextInput.Password; padding: 14; background: Rectangle { radius: 16; color: "#FFFFFF"; border.color: win.acc; border.width: 2 } }
               }
-
               // ÉTAPE 7 : Résumé & Confirmation de sécurité
               Column {
                 anchors.centerIn: parent; spacing: 16; visible: win.step === 6; width: 540
@@ -296,7 +309,7 @@ jobs:
                     Text { text: "• Disque à formater : " + diskBox.currentText; font.pixelSize: 15; font.bold: true; color: "#DC2626" }
                   }
                 }
-                CheckBox { id: okCheck; text: "Je confirme vouloir effacer ce disque et installer DjibrilOS 1.5."; font.bold: true }
+                CheckBox { id: okCheck; text: "Je confirme vouloir effacer ce disque et installer DjibrilOS 1.6."; font.bold: true }
                 Button {
                   text: "Lancer l'installation  →"
                   enabled: okCheck.checked
@@ -305,6 +318,7 @@ jobs:
                   contentItem: Text { text: parent.text; color: "#fff"; font.bold: true; font.pixelSize: 16; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
                 }
               }
+
               // ÉTAPE 8 : Installation en cours avec Fleur & Vague ondulée
               Item {
                 anchors.fill: parent
@@ -366,39 +380,44 @@ jobs:
             }
           }
           QMLEOF
-
       - name: Clean disk
         run: |
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
           sudo docker image prune --all --force
 
-      - name: Build DjibrilOS 1.5 Image
+      - name: Build DjibrilOS 1.6 Image
         run: |
           sudo podman pull ghcr.io/djibril33445/djibrilos:latest
           cat << 'EOF' > Dockerfile.efi
           FROM ghcr.io/djibril33445/djibrilos:latest
           COPY installer/ /usr/share/djibrilos/
           RUN set -e && \
-              dnf install -y grub2-efi-x64 shim-x64 dracut-live python3-pyqt6 qt6-qtdeclarative && \
+              dnf install -y grub2-efi-x64 shim-x64 dracut-live python3-pyqt6 qt6-qtdeclarative qt6-qtquickcontrols2 git && \
               dnf remove -y plasma-welcome || true && \
-              mkdir -p /var/tmp /tmp /var/roothome /var/home/DjibrilOSlive/.config /var/home/DjibrilOSlive/Desktop /etc/tmpfiles.d /etc/plasmalogin.conf.d /etc/xdg/autostart /boot/efi/EFI /boot/grub2/themes/djibrilos /usr/lib/bootc-image-builder && \
+              mkdir -p /var/tmp /tmp /var/roothome /var/home/DjibrilOSlive/.config /var/home/DjibrilOSlive/Desktop /etc/tmpfiles.d /etc/plasmalogin.conf.d /etc/xdg/autostart /usr/share/applications /boot/efi/EFI /boot/grub2/themes/djibrilos /usr/lib/bootc-image-builder && \
               useradd -M -d /var/home/DjibrilOSlive -G wheel DjibrilOSlive && passwd -d DjibrilOSlive && \
+              G1="https://github" && G2=".com/djibril33445/Djibril-OS" && \
+              D1="https://github" && D2=".com/DoodlebookOS/DoodlebookOS" && \
+              git clone --depth 1 "${D1}${D2}.git" /usr/share/doodlebook-os-live 2>/dev/null || true && \
+              cp -rn /usr/share/doodlebook-os-live/.config/* /var/home/DjibrilOSlive/.config/ 2>/dev/null || true && \
+              cp -rn /usr/share/doodlebook-os-live/.local /var/home/DjibrilOSlive/ 2>/dev/null || true && \
+              cp -rn /usr/share/doodlebook-os-live/dotfiles/.config/* /var/home/DjibrilOSlive/.config/ 2>/dev/null || true && \
+              cp -rn /usr/share/doodlebook-os-live/dotfiles/.local /var/home/DjibrilOSlive/ 2>/dev/null || true && \
               printf "d /var/home/DjibrilOSlive 0755 DjibrilOSlive DjibrilOSlive -\nZ /var/home/DjibrilOSlive - DjibrilOSlive DjibrilOSlive -\n" > /etc/tmpfiles.d/live.conf && \
               printf "\n[Autologin]\nUser=DjibrilOSlive\nSession=plasma\n" >> /etc/sddm.conf.d/djibrilos.conf && \
               printf "[Autologin]\nUser=DjibrilOSlive\nSession=plasma\n" > /etc/plasmalogin.conf.d/djibrilos.conf && \
               printf "[Containments][1][Wallpaper][org.kde.image][General]\nImage=/usr/share/wallpapers/DjibrilOS/\n" > /var/home/DjibrilOSlive/.config/plasma-org.kde.plasma.desktop-appletsrc && \
-              printf "[Desktop Entry]\nType=Application\nName=DoodlebookOS Apply\nExec=bash -c 'if [ ! -f ~/.doodlebook_done ]; then touch ~/.doodlebook_done && cd /usr/share/doodlebook-os && (bash install.sh --unattended || python3 setup.py --auto || true); fi'\nOnlyShowIn=KDE;\n" > /etc/xdg/autostart/doodlebookos-apply.desktop && \
-              printf "[Desktop Entry]\nType=Application\nName=Install DjibrilOS 1.5\nIcon=djibrilos-icon-light\nExec=python3 /usr/share/djibrilos/install.py\nTerminal=false\nCategories=System;\n" > /var/home/DjibrilOSlive/Desktop/install-djibrilos.desktop && \
+              printf "[Desktop Entry]\nType=Application\nName=Install DjibrilOS 1.6\nIcon=djibrilos-icon-light\nExec=python3 /usr/share/djibrilos/install.py\nTerminal=false\nCategories=System;\n" > /var/home/DjibrilOSlive/Desktop/install-djibrilos.desktop && \
+              cp /var/home/DjibrilOSlive/Desktop/install-djibrilos.desktop /usr/share/applications/install-djibrilos.desktop && \
               chmod +x /var/home/DjibrilOSlive/Desktop/install-djibrilos.desktop && \
-              G1="https://github" && G2=".com/djibril33445/Djibril-OS" && \
               sed -i "s|Website=.*|Website=${G1}${G2}|g" /etc/xdg/kcm-about-distrorc && \
-              sed -i 's/DjibrilOS Remix/DjibrilOS/g; s/1\.[0-4]/1.5/g' /usr/lib/os-release /etc/os-release && \
+              sed -i 's/DjibrilOS Remix/DjibrilOS/g; s/1\.[0-5]/1.6/g' /usr/lib/os-release /etc/os-release && \
               chown -R DjibrilOSlive:DjibrilOSlive /var/home/DjibrilOSlive && \
               cp -a /usr/lib/efi/*/*/EFI/* /boot/efi/EFI/ && \
               rsvg-convert -w 1280 -h 720 /usr/share/pixmaps/djibrilos-linux-about-dark.svg -o /boot/grub2/themes/djibrilos/background.png && \
-              printf 'title-text: "DjibrilOS 1.5"\ntitle-color: "#2FBF66"\ndesktop-image: "background.png"\ndesktop-color: "#141d12"\n+ boot_menu {\n  left = 20%%\n  top = 35%%\n  width = 60%%\n  height = 40%%\n  item_color = "#e2f5d8"\n  selected_item_color = "#141d12"\n  item_height = 36\n}\n' > /boot/grub2/themes/djibrilos/theme.txt && \
+              printf 'title-text: "DjibrilOS 1.6"\ntitle-color: "#2FBF66"\ndesktop-image: "background.png"\ndesktop-color: "#141d12"\n+ boot_menu {\n  left = 20%%\n  top = 35%%\n  width = 60%%\n  height = 40%%\n  item_color = "#e2f5d8"\n  selected_item_color = "#141d12"\n  item_height = 36\n}\n' > /boot/grub2/themes/djibrilos/theme.txt && \
               printf 'GRUB_TIMEOUT_STYLE=menu\nGRUB_TIMEOUT=2\nGRUB_THEME="/boot/grub2/themes/djibrilos/theme.txt"\n' >> /etc/default/grub && \
-              sed -i 's/timeout: 10/timeout: 2/g; s/1\.[0-4]/1.5/g' /usr/lib/bootc-image-builder/iso.yaml && \
+              sed -i 's/timeout: 10/timeout: 2/g; s/1\.[0-5]/1.6/g' /usr/lib/bootc-image-builder/iso.yaml && \
               sed -i 's/TitleVerticalAlignment=.*/TitleVerticalAlignment=.35/g; s/DialogVerticalAlignment=.*/DialogVerticalAlignment=.58/g' /usr/share/plymouth/themes/spinner/spinner.plymouth && \
               KVER=$(ls /lib/modules | head -n 1) && \
               dracut --force --tmpdir /tmp --kver "$KVER" --add "dmsquash-live livenet" "/lib/modules/$KVER/initramfs.img" && \
@@ -415,6 +434,6 @@ jobs:
       - name: Upload ISO
         uses: actions/upload-artifact@v4
         with:
-          name: DjibrilOS-1.5-Live-ISO
+          name: DjibrilOS-1.6-Live-ISO
           path: ${{ steps.build.outputs.iso-dest }}
           retention-days: 5
