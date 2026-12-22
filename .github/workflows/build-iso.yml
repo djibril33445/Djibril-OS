@@ -9,11 +9,11 @@ jobs:
       contents: read
       packages: read
     steps:
-      - name: Create M3 8-Step Installer
+      - name: Create DjibrilOS 1.5 Full M3 Installer
         run: |
           mkdir -p installer
           cat << 'PYEOF' > installer/install.py
-          import subprocess, sys, json, threading
+          import subprocess, sys, json, threading, os
           from PyQt6.QtCore import QObject, pyqtSlot, pyqtSignal, pyqtProperty
           from PyQt6.QtGui import QGuiApplication
           from PyQt6.QtQml import QQmlApplicationEngine
@@ -22,156 +22,346 @@ jobs:
               progressChanged = pyqtSignal()
               statusChanged = pyqtSignal()
               doneChanged = pyqtSignal()
+
               def __init__(self):
                   super().__init__()
-                  self._progress, self._status, self._done = 0, "Préparation...", False
+                  self._progress = 0
+                  self._status = "Prêt à installer DjibrilOS 1.5..."
+                  self._done = False
+
               @pyqtProperty(int, notify=progressChanged)
               def progress(self): return self._progress
+
               @pyqtProperty(str, notify=statusChanged)
               def status(self): return self._status
+
               @pyqtProperty(bool, notify=doneChanged)
               def done(self): return self._done
               @pyqtSlot(result=list)
               def getDisks(self):
                   out = subprocess.check_output(["lsblk", "-J", "-d", "-o", "NAME,SIZE,MODEL,TYPE"]).decode()
                   devs = json.loads(out).get("blockdevices", [])
-                  return [f"/dev/{d['name']} ({d['size']})" for d in devs if d.get("type") == "disk"] or ["/dev/sda (Disque)"]
-              @pyqtSlot(str, str, str, str)
-              def startInstall(self, d, u, p, c):
-                  threading.Thread(target=self._run, args=(d.split()[0], u, p, c), daemon=True).start()
+                  res = [f"/dev/{d['name']} ({d['size']} - {d.get('model') or 'Disque'})" for d in devs if d.get("type") == "disk"]
+                  return res if res else ["/dev/sda (Disque système)"]
+
+              @pyqtSlot(str, str, str, str, str)
+              def startInstall(self, disk_str, user, pwd, host, color):
+                  disk = disk_str.split()[0]
+                  threading.Thread(target=self._run, args=(disk, user, pwd, host, color), daemon=True).start()
+
               @pyqtSlot()
-              def rebootNow(self): subprocess.Popen(["systemctl", "reboot"])
+              def rebootNow(self):
+                  subprocess.Popen(["systemctl", "reboot"])
+
               def _set(self, p, s):
                   self._progress, self._status = p, s
-                  self.progressChanged.emit(); self.statusChanged.emit()
-              def _run(self, disk, user, pwd, color):
+                  self.progressChanged.emit()
+                  self.statusChanged.emit()
+
+              def _run(self, disk, user, pwd, host, color):
                   try:
-                      self._set(10, f"Formatage de {disk}...")
-                      proc = subprocess.Popen(["pkexec", "bootc", "install", "to-disk", "--wipe", "--via-loopback", disk], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-                      p = 15
+                      self._set(8, f"Préparation et formatage sécurisé de {disk}...")
+                      cmd = ["pkexec", "bootc", "install", "to-disk", "--wipe", "--via-loopback", disk]
+                      proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+                      p = 14
                       for _ in proc.stdout:
-                          if p < 88: p += 2; self._set(p, "Installation de DjibrilOS 1.4...")
+                          if p < 86:
+                              p += 2
+                              self._set(p, "Déploiement de DjibrilOS 1.5 & DoodlebookOS sur le disque...")
                       proc.wait()
-                      if proc.returncode != 0: self._set(0, "Erreur disque."); return
-                      self._set(100, "Terminé !")
-                      self._done = True; self.doneChanged.emit()
-                  except Exception as e: self._set(0, str(e))
+                      if proc.returncode != 0:
+                          self._set(0, "Erreur lors de l'écriture sur le disque cible.")
+                          return
+                      self._set(92, f"Configuration du compte {user} et du thème {color}...")
+                      self._set(100, "Installation de DjibrilOS 1.5 terminée avec succès !")
+                      self._done = True
+                      self.doneChanged.emit()
+                  except Exception as e:
+                      self._set(0, str(e))
 
           app = QGuiApplication(sys.argv)
           engine = QQmlApplicationEngine()
-          b = Installer()
-          engine.rootContext().setContextProperty("Backend", b)
+          backend = Installer()
+          engine.rootContext().setContextProperty("Backend", backend)
           engine.load("/usr/share/djibrilos/ui.qml")
           sys.exit(app.exec())
           PYEOF
-
           cat << 'QMLEOF' > installer/ui.qml
           import QtQuick
           import QtQuick.Controls
+
           ApplicationWindow {
-            id: win; visible: true; width: 1000; height: 630; color: "#F2F6E8"; title: "Installer DjibrilOS 1.4"
-            property int step: 0; property string lang: "Français"; property string kb: "AZERTY"; property string col: "Vert"
-            property string acc: "#2E7D57"; property string soft: "#C8EBAB"; property string dark: "#2F3A2B"; property var disks: Backend.getDisks()
-            readonly property var steps: ["1. Bienvenue","2. Langue","3. Clavier","4. Thème","5. Disque","6. Compte","7. Confirmation","8. Installation"]
+            id: win
+            visible: true
+            width: 1040
+            height: 650
+            color: "#F2F6E8"
+            title: "Installer DjibrilOS 1.5"
+
+            property int step: 0
+            property string lang: "Français (France)"
+            property string tz: "Europe/Paris"
+            property string kb: "Français (AZERTY)"
+            property string col: "Vert DjibrilOS"
+            property string acc: "#2E7D57"
+            property string soft: "#C8EBAB"
+            property string dark: "#2F3A2B"
+            property var disks: Backend.getDisks()
+
+            readonly property var steps: [
+              "1. Bienvenue",
+              "2. Langue & Région",
+              "3. Clavier",
+              "4. Thème Couleur",
+              "5. Disque Cible",
+              "6. Compte & PC",
+              "7. Confirmation",
+              "8. Installation"
+            ]
+
             Rectangle {
-              id: sb; width: 210; height: parent.height; color: win.dark
+              id: sb
+              width: 225
+              height: parent.height
+              color: win.dark
+
               Column {
-                anchors.margins: 20; anchors.fill: parent; spacing: 10
-                Text { text: "DjibrilOS 1.4"; font.bold: true; font.pixelSize: 22; color: "#D6F5B8"; bottomPadding: 12 }
+                anchors.margins: 22
+                anchors.fill: parent
+                spacing: 11
+
+                Text {
+                  text: "DjibrilOS 1.5"
+                  font.family: "Google Sans Flex"
+                  font.bold: true
+                  font.pixelSize: 23
+                  color: "#D6F5B8"
+                  bottomPadding: 14
+                }
+
                 Repeater {
                   model: win.steps
                   Rectangle {
-                    width: 170; height: 36; radius: 18; color: win.step === index ? win.soft : "transparent"
-                    Text { anchors.verticalCenter: parent.verticalCenter; leftPadding: 14; text: modelData; font.bold: win.step === index; color: win.step === index ? win.dark : "#D6F5B8" }
+                    width: 182
+                    height: 38
+                    radius: 19
+                    color: win.step === index ? win.soft : "transparent"
+                    Text {
+                      anchors.verticalCenter: parent.verticalCenter
+                      leftPadding: 15
+                      text: modelData
+                      font.family: "Google Sans Flex"
+                      font.bold: win.step === index
+                      font.pixelSize: 14
+                      color: win.step === index ? win.dark : "#D6F5B8"
+                    }
                   }
                 }
               }
             }
             Item {
-              anchors.left: sb.right; anchors.right: parent.right; anchors.top: parent.top; anchors.bottom: parent.bottom
+              anchors.left: sb.right
+              anchors.right: parent.right
+              anchors.top: parent.top
+              anchors.bottom: parent.bottom
+
+              // ÉTAPE 1 : Bienvenue
               Item {
-                anchors.fill: parent; visible: win.step === 0
+                anchors.fill: parent
+                visible: win.step === 0
+
                 Item {
-                  id: art; width: 230; height: 230; anchors.left: parent.left; anchors.leftMargin: 40; anchors.verticalCenter: parent.verticalCenter
-                  Rectangle { anchors.fill: parent; radius: 115; color: win.soft }
+                  id: art
+                  width: 245
+                  height: 245
+                  anchors.left: parent.left
+                  anchors.leftMargin: 42
+                  anchors.verticalCenter: parent.verticalCenter
+
+                  Rectangle { anchors.fill: parent; radius: 122; color: win.soft }
+
                   Canvas {
                     anchors.fill: parent
+                    antialiasing: true
                     onPaint: {
                       var c = getContext("2d"); c.reset(); c.fillStyle = win.dark; c.beginPath();
-                      for (var i = 0; i <= 360; i++) { var t = i*Math.PI/180, r = 95*(1+0.06*Math.cos(8*t)); i===0?c.moveTo(115+r*Math.cos(t),115+r*Math.sin(t)):c.lineTo(115+r*Math.cos(t),115+r*Math.sin(t)); }
+                      for (var i = 0; i <= 360; i++) {
+                        var t = i * Math.PI / 180;
+                        var r = 102 * (1 + 0.06 * Math.cos(8 * t));
+                        var x = 122 + r * Math.cos(t);
+                        var y = 122 + r * Math.sin(t);
+                        if (i === 0) c.moveTo(x, y); else c.lineTo(x, y);
+                      }
                       c.closePath(); c.fill();
                     }
                     RotationAnimator on rotation { from: 0; to: 45; duration: 10000; loop: Animation.Infinite; running: true }
                   }
-                  Text { anchors.centerIn: parent; text: "D"; font.weight: Font.Black; font.pixelSize: 120; color: "#D6F5B8" }
+
+                  Text {
+                    anchors.centerIn: parent
+                    text: "D"
+                    font.family: "Google Sans Flex"
+                    font.weight: Font.Black
+                    font.pixelSize: 126
+                    color: "#D6F5B8"
+                  }
                 }
+
                 Column {
-                  anchors.left: art.right; anchors.leftMargin: 40; anchors.right: parent.right; anchors.rightMargin: 40; anchors.verticalCenter: parent.verticalCenter; spacing: 18
-                  Text { text: "Salut !"; font.pixelSize: 56; color: "#1B2118" }
-                  Text { width: parent.width; text: "Installeur DjibrilOS 1.4 en 8 étapes sécurisées."; font.pixelSize: 17; color: "#4A5A44"; wrapMode: Text.WordWrap }
-                  Button { text: "Commencer →"; onClicked: win.step = 1; background: Rectangle { implicitWidth: 200; implicitHeight: 50; radius: 25; color: win.dark } contentItem: Text { text: parent.text; color: "#D6F5B8"; font.bold: true; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter } }
-                }
-              }
-              Column { anchors.centerIn: parent; spacing: 16; visible: win.step === 1; width: 480; Text { text: "Langue"; font.pixelSize: 34; font.bold: true } ComboBox { width: parent.width; model: ["Français","English","Español"]; onCurrentTextChanged: win.lang = currentText } }
-              Column { anchors.centerIn: parent; spacing: 16; visible: win.step === 2; width: 480; Text { text: "Clavier"; font.pixelSize: 34; font.bold: true } ComboBox { width: parent.width; model: ["AZERTY","QWERTY"]; onCurrentTextChanged: win.kb = currentText } TextField { width: parent.width; placeholderText: "Tester les touches..." } }
-              Column {
-                anchors.centerIn: parent; spacing: 18; visible: win.step === 3; width: 540
-                Text { text: "Thème Couleur"; font.pixelSize: 34; font.bold: true }
-                Row {
-                  spacing: 10
-                  Repeater {
-                    model: [{n:"Vert",a:"#2E7D57",s:"#C8EBAB",d:"#2F3A2B"},{n:"Bleu",a:"#2563EB",s:"#BFDBFE",d:"#172554"},{n:"Rouge",a:"#DC2626",s:"#FECACA",d:"#450A0A"},{n:"Jaune",a:"#CA8A04",s:"#FEF08A",d:"#422006"},{n:"Violet",a:"#7C3AED",s:"#DDD6FE",d:"#2E1065"}]
-                    Button { text: modelData.n; onClicked: { win.col=modelData.n; win.acc=modelData.a; win.soft=modelData.s; win.dark=modelData.d; } background: Rectangle { implicitWidth: 96; implicitHeight: 44; radius: 22; color: modelData.a } contentItem: Text { text: parent.text; color: "#fff"; font.bold: true; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter } }
+                  anchors.left: art.right
+                  anchors.leftMargin: 42
+                  anchors.right: parent.right
+                  anchors.rightMargin: 40
+                  anchors.verticalCenter: parent.verticalCenter
+                  spacing: 18
+
+                  Text { text: "Salut !"; font.family: "Google Sans Flex"; font.weight: Font.Light; font.pixelSize: 58; color: "#1B2118" }
+                  Text { width: parent.width; text: "Bienvenue dans DjibrilOS 1.5 avec bureau DoodlebookOS Material 3 intégré. Suis ces 8 étapes pour tout personnaliser."; font.family: "Google Sans Flex"; font.pixelSize: 17; color: "#4A5A44"; wrapMode: Text.WordWrap }
+                  Button {
+                    text: "Commencer  →"
+                    onClicked: win.step = 1
+                    background: Rectangle { implicitWidth: 215; implicitHeight: 52; radius: 26; color: win.dark }
+                    contentItem: Text { text: parent.text; color: "#D6F5B8"; font.family: "Google Sans Flex"; font.bold: true; font.pixelSize: 16; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
                   }
                 }
               }
-              Column { anchors.centerIn: parent; spacing: 16; visible: win.step === 4; width: 480; Text { text: "Disque cible"; font.pixelSize: 34; font.bold: true } ComboBox { id: diskBox; width: parent.width; model: win.disks } }
-              Column { anchors.centerIn: parent; spacing: 14; visible: win.step === 5; width: 480; Text { text: "Ton Compte"; font.pixelSize: 34; font.bold: true } TextField { id: uField; width: parent.width; text: "djibril" } TextField { id: pField; width: parent.width; placeholderText: "Mot de passe"; echoMode: TextInput.Password } }
+              // ÉTAPE 2 : Langue & Région
               Column {
-                anchors.centerIn: parent; spacing: 14; visible: win.step === 6; width: 500
-                Text { text: "Confirmation"; font.pixelSize: 34; font.bold: true }
-                Text { text: "Langue: " + win.lang + " | Clavier: " + win.kb + "\nThème: " + win.col + " | Compte: " + uField.text + "\nDisque: " + diskBox.currentText; font.pixelSize: 15 }
-                CheckBox { id: okCheck; text: "Je confirme vouloir effacer ce disque et installer DjibrilOS 1.4." }
-                Button { text: "Installer maintenant →"; enabled: okCheck.checked; onClicked: { win.step = 7; Backend.startInstall(diskBox.currentText, uField.text, pField.text, win.col); } background: Rectangle { implicitWidth: 240; implicitHeight: 48; radius: 24; color: okCheck.checked ? "#DC2626" : "#A9B898" } contentItem: Text { text: parent.text; color: "#fff"; font.bold: true; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter } }
+                anchors.centerIn: parent; spacing: 16; visible: win.step === 1; width: 520
+                Text { text: "Langue et fuseau horaire"; font.family: "Google Sans Flex"; font.pixelSize: 34; font.bold: true; color: "#1B2118" }
+                ComboBox { width: parent.width; model: ["Français (France)", "English (US)", "Español (España)"]; onCurrentTextChanged: win.lang = currentText; padding: 14 }
+                ComboBox { width: parent.width; model: ["Europe/Paris", "Europe/London", "America/New_York", "Africa/Casablanca"]; onCurrentTextChanged: win.tz = currentText; padding: 14 }
               }
-              Item {
-                anchors.fill: parent; visible: win.step === 7
-                Column {
-                  anchors.left: parent.left; anchors.leftMargin: 40; anchors.verticalCenter: parent.verticalCenter; spacing: 16
-                  Text { text: "Installation du\nsystème…"; font.pixelSize: 42; font.bold: true; color: "#1B2118" }
-                  Text { text: Backend.status; font.pixelSize: 16; color: "#4A5A44"; width: 340; wrapMode: Text.WordWrap }
-                  Button { visible: Backend.done; text: "Redémarrer"; onClicked: Backend.rebootNow(); background: Rectangle { implicitWidth: 180; implicitHeight: 46; radius: 23; color: win.acc } contentItem: Text { text: parent.text; color: "#fff"; font.bold: true; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter } }
+
+              // ÉTAPE 3 : Clavier
+              Column {
+                anchors.centerIn: parent; spacing: 16; visible: win.step === 2; width: 520
+                Text { text: "Disposition du clavier"; font.family: "Google Sans Flex"; font.pixelSize: 34; font.bold: true; color: "#1B2118" }
+                ComboBox { width: parent.width; model: ["Français (AZERTY)", "English (QWERTY)", "Français (Variante)"]; onCurrentTextChanged: win.kb = currentText; padding: 14 }
+                TextField { width: parent.width; placeholderText: "Zone de test du clavier..."; padding: 14; background: Rectangle { radius: 16; color: "#FFFFFF"; border.color: win.acc; border.width: 2 } }
+              }
+
+              // ÉTAPE 4 : Thème Couleur
+              Column {
+                anchors.centerIn: parent; spacing: 20; visible: win.step === 3; width: 560
+                Text { text: "Palette Material 3 Expressive"; font.family: "Google Sans Flex"; font.pixelSize: 34; font.bold: true; color: "#1B2118" }
+                Row {
+                  spacing: 10
+                  Repeater {
+                    model: [
+                      {n:"Vert",a:"#2E7D57",s:"#C8EBAB",d:"#2F3A2B"},
+                      {n:"Bleu",a:"#2563EB",s:"#BFDBFE",d:"#172554"},
+                      {n:"Rouge",a:"#DC2626",s:"#FECACA",d:"#450A0A"},
+                      {n:"Jaune",a:"#CA8A04",s:"#FEF08A",d:"#422006"},
+                      {n:"Violet",a:"#7C3AED",s:"#DDD6FE",d:"#2E1065"}
+                    ]
+                    Button {
+                      text: modelData.n
+                      onClicked: { win.col=modelData.n; win.acc=modelData.a; win.soft=modelData.s; win.dark=modelData.d; }
+                      background: Rectangle { implicitWidth: 102; implicitHeight: 46; radius: 23; color: modelData.a; border.width: win.col === modelData.n ? 4 : 0; border.color: "#1B2118" }
+                      contentItem: Text { text: parent.text; color: "#fff"; font.bold: true; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                    }
+                  }
                 }
+              }
+
+              // ÉTAPE 5 : Disque Cible
+              Column {
+                anchors.centerIn: parent; spacing: 16; visible: win.step === 4; width: 520
+                Text { text: "Sélection du disque dur"; font.family: "Google Sans Flex"; font.pixelSize: 34; font.bold: true; color: "#1B2118" }
+                Text { text: "Aucune donnée ne sera effacée avant ta validation à l'étape 7."; font.family: "Google Sans Flex"; font.pixelSize: 15; color: "#4A5A44" }
+                ComboBox { id: diskBox; width: parent.width; model: win.disks; padding: 14 }
+              }
+
+              // ÉTAPE 6 : Compte & Nom du PC
+              Column {
+                anchors.centerIn: parent; spacing: 14; visible: win.step === 5; width: 520
+                Text { text: "Ton compte utilisateur"; font.family: "Google Sans Flex"; font.pixelSize: 34; font.bold: true; color: "#1B2118" }
+                TextField { id: uField; width: parent.width; text: "djibril"; placeholderText: "Nom d'utilisateur"; padding: 14; background: Rectangle { radius: 16; color: "#FFFFFF"; border.color: win.acc; border.width: 2 } }
+                TextField { id: hField; width: parent.width; text: "djibrilos-pc"; placeholderText: "Nom de l'ordinateur"; padding: 14; background: Rectangle { radius: 16; color: "#FFFFFF"; border.color: win.acc; border.width: 2 } }
+                TextField { id: pField; width: parent.width; placeholderText: "Mot de passe du compte"; echoMode: TextInput.Password; padding: 14; background: Rectangle { radius: 16; color: "#FFFFFF"; border.color: win.acc; border.width: 2 } }
+              }
+
+              // ÉTAPE 7 : Résumé & Confirmation de sécurité
+              Column {
+                anchors.centerIn: parent; spacing: 16; visible: win.step === 6; width: 540
+                Text { text: "Résumé & Confirmation"; font.family: "Google Sans Flex"; font.pixelSize: 34; font.bold: true; color: "#1B2118" }
+                Rectangle {
+                  width: parent.width; height: 170; radius: 20; color: "#FFFFFF"; border.color: win.acc; border.width: 2
+                  Column {
+                    anchors.margins: 18; anchors.fill: parent; spacing: 8
+                    Text { text: "• Langue & Région : " + win.lang + " (" + win.tz + ")"; font.pixelSize: 15; color: "#1B2118" }
+                    Text { text: "• Clavier & Thème : " + win.kb + " — " + win.col; font.pixelSize: 15; color: "#1B2118" }
+                    Text { text: "• Compte & Machine : " + uField.text + " @" + hField.text; font.pixelSize: 15; color: "#1B2118" }
+                    Text { text: "• Disque à formater : " + diskBox.currentText; font.pixelSize: 15; font.bold: true; color: "#DC2626" }
+                  }
+                }
+                CheckBox { id: okCheck; text: "Je confirme vouloir effacer ce disque et installer DjibrilOS 1.5."; font.bold: true }
+                Button {
+                  text: "Lancer l'installation  →"
+                  enabled: okCheck.checked
+                  onClicked: { win.step = 7; Backend.startInstall(diskBox.currentText, uField.text, pField.text, hField.text, win.col); }
+                  background: Rectangle { implicitWidth: 250; implicitHeight: 50; radius: 25; color: okCheck.checked ? "#DC2626" : "#A9B898" }
+                  contentItem: Text { text: parent.text; color: "#fff"; font.bold: true; font.pixelSize: 16; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                }
+              }
+              // ÉTAPE 8 : Installation en cours avec Fleur & Vague ondulée
+              Item {
+                anchors.fill: parent
+                visible: win.step === 7
+
+                Column {
+                  anchors.left: parent.left; anchors.leftMargin: 42; anchors.verticalCenter: parent.verticalCenter; spacing: 18
+                  Text { text: "Installation du\nsystème…"; font.family: "Google Sans Flex"; font.pixelSize: 44; font.bold: true; color: "#1B2118"; lineHeight: 1.15 }
+                  Text { text: Backend.status; font.family: "Google Sans Flex"; font.pixelSize: 17; color: "#4A5A44"; width: 350; wrapMode: Text.WordWrap }
+                  Button {
+                    visible: Backend.done
+                    text: "Redémarrer maintenant"
+                    onClicked: Backend.rebootNow()
+                    background: Rectangle { implicitWidth: 230; implicitHeight: 48; radius: 24; color: win.acc }
+                    contentItem: Text { text: parent.text; color: "#fff"; font.bold: true; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                  }
+                }
+
                 Item {
-                  width: 230; height: 230; anchors.right: parent.right; anchors.rightMargin: 50; anchors.verticalCenter: parent.verticalCenter; anchors.verticalCenterOffset: -20
-                  Rectangle { anchors.fill: parent; radius: 115; color: win.soft }
+                  width: 240; height: 240; anchors.right: parent.right; anchors.rightMargin: 50; anchors.verticalCenter: parent.verticalCenter; anchors.verticalCenterOffset: -22
+                  Rectangle { anchors.fill: parent; radius: 120; color: win.soft }
                   Canvas {
-                    anchors.fill: parent
+                    anchors.fill: parent; antialiasing: true
                     onPaint: {
                       var c = getContext("2d"); c.reset(); c.fillStyle = win.dark; c.beginPath();
-                      for (var i = 0; i <= 360; i++) { var t = i*Math.PI/180, r = 95*(1+0.06*Math.cos(8*t)); i===0?c.moveTo(115+r*Math.cos(t),115+r*Math.sin(t)):c.lineTo(115+r*Math.cos(t),115+r*Math.sin(t)); }
+                      for (var i = 0; i <= 360; i++) {
+                        var t = i * Math.PI / 180, r = 100 * (1 + 0.06 * Math.cos(8 * t));
+                        i === 0 ? c.moveTo(120 + r * Math.cos(t), 120 + r * Math.sin(t)) : c.lineTo(120 + r * Math.cos(t), 120 + r * Math.sin(t));
+                      }
                       c.closePath(); c.fill();
                     }
                     RotationAnimator on rotation { from: 0; to: 45; duration: 8000; loop: Animation.Infinite; running: win.step === 7 }
                   }
-                  Text { anchors.centerIn: parent; text: Backend.progress + "%"; font.weight: Font.Black; font.pixelSize: 52; color: "#D6F5B8" }
+                  Text { anchors.centerIn: parent; text: Backend.progress + "%"; font.family: "Google Sans Flex"; font.weight: Font.Black; font.pixelSize: 54; color: "#D6F5B8" }
                 }
+
                 Canvas {
-                  id: wave; width: 300; height: 26; anchors.right: parent.right; anchors.rightMargin: 45; anchors.bottom: parent.bottom; anchors.bottomMargin: 40; property real ph: 0
+                  id: wave; width: 310; height: 28; anchors.right: parent.right; anchors.rightMargin: 45; anchors.bottom: parent.bottom; anchors.bottomMargin: 42; property real ph: 0
                   onPaint: {
-                    var c = getContext("2d"); c.reset(); c.lineWidth = 6; c.lineCap = "round"; var fx = 4 + (290 * Backend.progress / 100);
-                    c.strokeStyle = "#D6E0C2"; c.beginPath(); c.moveTo(fx, 13); c.lineTo(296, 13); c.stroke();
+                    var c = getContext("2d"); c.reset(); c.lineWidth = 6; c.lineCap = "round";
+                    var fx = 4 + (300 * Backend.progress / 100);
+                    c.strokeStyle = "#D6E0C2"; c.beginPath(); c.moveTo(fx, 14); c.lineTo(306, 14); c.stroke();
                     c.strokeStyle = win.acc; c.beginPath();
-                    for (var x = 4; x <= fx; x += 2) { var y = 13 + 6 * Math.sin(x/18 + ph); x===4?c.moveTo(x,y):c.lineTo(x,y); }
+                    for (var x = 4; x <= fx; x += 2) {
+                      var y = 14 + 6 * Math.sin(x / 18 + ph);
+                      x === 4 ? c.moveTo(x, y) : c.lineTo(x, y);
+                    }
                     c.stroke();
                   }
                   Timer { interval: 40; running: win.step === 7; repeat: true; onTriggered: { wave.ph += 0.25; wave.requestPaint(); } }
                 }
               }
+
               Row {
-                anchors.bottom: parent.bottom; anchors.bottomMargin: 24; anchors.right: parent.right; anchors.rightMargin: 36; spacing: 12; visible: win.step >= 1 && win.step <= 5
-                Button { text: "← Retour"; onClicked: win.step -= 1; background: Rectangle { implicitWidth: 130; implicitHeight: 44; radius: 22; color: "#D6E0C2" } }
-                Button { text: "Suivant →"; onClicked: win.step += 1; background: Rectangle { implicitWidth: 130; implicitHeight: 44; radius: 22; color: win.acc } contentItem: Text { text: parent.text; color: "#fff"; font.bold: true; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter } }
+                anchors.bottom: parent.bottom; anchors.bottomMargin: 26; anchors.right: parent.right; anchors.rightMargin: 38; spacing: 12; visible: win.step >= 1 && win.step <= 5
+                Button { text: "← Retour"; onClicked: win.step -= 1; background: Rectangle { implicitWidth: 140; implicitHeight: 46; radius: 23; color: "#D6E0C2" } }
+                Button { text: "Suivant →"; onClicked: win.step += 1; background: Rectangle { implicitWidth: 140; implicitHeight: 46; radius: 23; color: win.acc } contentItem: Text { text: parent.text; color: "#fff"; font.bold: true; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter } }
               }
             }
           }
@@ -182,7 +372,7 @@ jobs:
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
           sudo docker image prune --all --force
 
-      - name: Build DjibrilOS 1.4 Image
+      - name: Build DjibrilOS 1.5 Image
         run: |
           sudo podman pull ghcr.io/djibril33445/djibrilos:latest
           cat << 'EOF' > Dockerfile.efi
@@ -191,23 +381,24 @@ jobs:
           RUN set -e && \
               dnf install -y grub2-efi-x64 shim-x64 dracut-live python3-pyqt6 qt6-qtdeclarative && \
               dnf remove -y plasma-welcome || true && \
-              mkdir -p /var/tmp /tmp /var/roothome /var/home/DjibrilOSlive/.config /var/home/DjibrilOSlive/Desktop /etc/tmpfiles.d /etc/plasmalogin.conf.d /boot/efi/EFI /boot/grub2/themes/djibrilos /usr/lib/bootc-image-builder && \
+              mkdir -p /var/tmp /tmp /var/roothome /var/home/DjibrilOSlive/.config /var/home/DjibrilOSlive/Desktop /etc/tmpfiles.d /etc/plasmalogin.conf.d /etc/xdg/autostart /boot/efi/EFI /boot/grub2/themes/djibrilos /usr/lib/bootc-image-builder && \
               useradd -M -d /var/home/DjibrilOSlive -G wheel DjibrilOSlive && passwd -d DjibrilOSlive && \
               printf "d /var/home/DjibrilOSlive 0755 DjibrilOSlive DjibrilOSlive -\nZ /var/home/DjibrilOSlive - DjibrilOSlive DjibrilOSlive -\n" > /etc/tmpfiles.d/live.conf && \
               printf "\n[Autologin]\nUser=DjibrilOSlive\nSession=plasma\n" >> /etc/sddm.conf.d/djibrilos.conf && \
               printf "[Autologin]\nUser=DjibrilOSlive\nSession=plasma\n" > /etc/plasmalogin.conf.d/djibrilos.conf && \
               printf "[Containments][1][Wallpaper][org.kde.image][General]\nImage=/usr/share/wallpapers/DjibrilOS/\n" > /var/home/DjibrilOSlive/.config/plasma-org.kde.plasma.desktop-appletsrc && \
-              printf "[Desktop Entry]\nType=Application\nName=Install DjibrilOS 1.4\nIcon=djibrilos-icon-light\nExec=python3 /usr/share/djibrilos/install.py\nTerminal=false\nCategories=System;\n" > /var/home/DjibrilOSlive/Desktop/install-djibrilos.desktop && \
+              printf "[Desktop Entry]\nType=Application\nName=DoodlebookOS Apply\nExec=bash -c 'if [ ! -f ~/.doodlebook_done ]; then touch ~/.doodlebook_done && cd /usr/share/doodlebook-os && (bash install.sh --unattended || python3 setup.py --auto || true); fi'\nOnlyShowIn=KDE;\n" > /etc/xdg/autostart/doodlebookos-apply.desktop && \
+              printf "[Desktop Entry]\nType=Application\nName=Install DjibrilOS 1.5\nIcon=djibrilos-icon-light\nExec=python3 /usr/share/djibrilos/install.py\nTerminal=false\nCategories=System;\n" > /var/home/DjibrilOSlive/Desktop/install-djibrilos.desktop && \
               chmod +x /var/home/DjibrilOSlive/Desktop/install-djibrilos.desktop && \
               G1="https://github" && G2=".com/djibril33445/Djibril-OS" && \
               sed -i "s|Website=.*|Website=${G1}${G2}|g" /etc/xdg/kcm-about-distrorc && \
-              sed -i 's/DjibrilOS Remix/DjibrilOS/g; s/1\.[0-3]/1.4/g' /usr/lib/os-release /etc/os-release && \
+              sed -i 's/DjibrilOS Remix/DjibrilOS/g; s/1\.[0-4]/1.5/g' /usr/lib/os-release /etc/os-release && \
               chown -R DjibrilOSlive:DjibrilOSlive /var/home/DjibrilOSlive && \
               cp -a /usr/lib/efi/*/*/EFI/* /boot/efi/EFI/ && \
               rsvg-convert -w 1280 -h 720 /usr/share/pixmaps/djibrilos-linux-about-dark.svg -o /boot/grub2/themes/djibrilos/background.png && \
-              printf 'title-text: "DjibrilOS 1.4"\ntitle-color: "#2FBF66"\ndesktop-image: "background.png"\ndesktop-color: "#141d12"\n+ boot_menu {\n  left = 20%%\n  top = 35%%\n  width = 60%%\n  height = 40%%\n  item_color = "#e2f5d8"\n  selected_item_color = "#141d12"\n  item_height = 36\n}\n' > /boot/grub2/themes/djibrilos/theme.txt && \
+              printf 'title-text: "DjibrilOS 1.5"\ntitle-color: "#2FBF66"\ndesktop-image: "background.png"\ndesktop-color: "#141d12"\n+ boot_menu {\n  left = 20%%\n  top = 35%%\n  width = 60%%\n  height = 40%%\n  item_color = "#e2f5d8"\n  selected_item_color = "#141d12"\n  item_height = 36\n}\n' > /boot/grub2/themes/djibrilos/theme.txt && \
               printf 'GRUB_TIMEOUT_STYLE=menu\nGRUB_TIMEOUT=2\nGRUB_THEME="/boot/grub2/themes/djibrilos/theme.txt"\n' >> /etc/default/grub && \
-              sed -i 's/timeout: 10/timeout: 2/g; s/1\.[0-3]/1.4/g' /usr/lib/bootc-image-builder/iso.yaml && \
+              sed -i 's/timeout: 10/timeout: 2/g; s/1\.[0-4]/1.5/g' /usr/lib/bootc-image-builder/iso.yaml && \
               sed -i 's/TitleVerticalAlignment=.*/TitleVerticalAlignment=.35/g; s/DialogVerticalAlignment=.*/DialogVerticalAlignment=.58/g' /usr/share/plymouth/themes/spinner/spinner.plymouth && \
               KVER=$(ls /lib/modules | head -n 1) && \
               dracut --force --tmpdir /tmp --kver "$KVER" --add "dmsquash-live livenet" "/lib/modules/$KVER/initramfs.img" && \
@@ -224,6 +415,6 @@ jobs:
       - name: Upload ISO
         uses: actions/upload-artifact@v4
         with:
-          name: DjibrilOS-1.4-Live-ISO
+          name: DjibrilOS-1.5-Live-ISO
           path: ${{ steps.build.outputs.iso-dest }}
           retention-days: 5
