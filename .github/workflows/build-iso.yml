@@ -9,11 +9,12 @@ jobs:
       contents: read
       packages: read
     steps:
-      - name: Create DjibrilOS 1.7 Authentic M3 Installer
+      - name: Create DjibrilOS 1.8 Authentic M3 Installer
         run: |
           mkdir -p installer
           cat << 'PYEOF' > installer/install.py
-          import subprocess, sys, json, threading
+          import os, subprocess, sys, json, threading
+          os.environ["QT_QUICK_CONTROLS_STYLE"] = "Basic"
           from PyQt6.QtCore import QObject, pyqtSlot, pyqtSignal, pyqtProperty
           from PyQt6.QtGui import QGuiApplication
           from PyQt6.QtQml import QQmlApplicationEngine
@@ -22,18 +23,23 @@ jobs:
               progressChanged = pyqtSignal()
               statusChanged = pyqtSignal()
               doneChanged = pyqtSignal()
+              logChanged = pyqtSignal()
 
               def __init__(self):
                   super().__init__()
                   self._progress = 0.0
-                  self._status = "Prêt à installer DjibrilOS 1.7..."
+                  self._status = "Prêt à installer DjibrilOS 1.8..."
                   self._done = False
+                  self._log = ""
 
               @pyqtProperty(float, notify=progressChanged)
               def progress(self): return self._progress
 
               @pyqtProperty(str, notify=statusChanged)
               def status(self): return self._status
+
+              @pyqtProperty(str, notify=logChanged)
+              def logText(self): return self._log
 
               @pyqtProperty(bool, notify=doneChanged)
               def done(self): return self._done
@@ -64,10 +70,12 @@ jobs:
                       cmd = ["pkexec", "bootc", "install", "to-disk", "--wipe", "--via-loopback", disk]
                       proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
                       p = 0.14
-                      for _ in proc.stdout:
+                      for line in proc.stdout:
+                          self._log = (self._log + line)[-20000:]
+                          self.logChanged.emit()
                           if p < 0.82:
                               p += 0.02
-                              self._set(p, "Installation de DjibrilOS 1.7 & DoodlebookOS...")
+                              self._set(p, "Installation de DjibrilOS 1.8 & DoodlebookOS...")
                       proc.wait()
                       if proc.returncode != 0:
                           self._set(0.0, "Erreur lors de l'écriture sur le disque.")
@@ -112,233 +120,379 @@ jobs:
             visible: true
             width: 1060
             height: 670
-            color: "#F2F6E8"
-            title: "DjibrilOS 1.7 Setup"
+            minimumWidth: 1060
+            minimumHeight: 670
+            color: win.cBg
+            title: "DjibrilOS Setup"
 
             property int step: 0
             property string lang: "Français (France)"
             property string tz: "Europe/Paris"
             property string kb: "Français (AZERTY)"
             property string col: "Vert"
-            property color cBg: "#F2F6E8"
-            property color cCard: "#E6EED8"
-            property color cInk: "#1B2118"
-            property color cSub: "#4A5A44"
-            property color cPill: "#2E7D57"
-            property color cClover: "#2F3A2B"
-            property color cCloverIcon: "#D6F5B8"
+            property bool showLogs: false
             property var disks: Backend.getDisks()
+            readonly property string fontMain: "Google Sans Flex"
 
-            readonly property var steps: [
-              "1. Bienvenue", "2. Langue & Région", "3. Clavier", "4. Thème Couleur",
-              "5. Disque Cible", "6. Compte & PC", "7. Confirmation", "8. Installation"
-            ]
+            // Chaque thème recolore tout l'installateur
+            readonly property var themes: ({
+              "Vert":   { bg: "#F2F6E8", outer: "#E2E7D5", inner: "#C8EBAB", clover: "#2F3A2B", icon: "#D6F5B8", accent: "#2E7D57", mid: "#4F9375", ink: "#1B2118", sage: "#A9B898", sub: "#4A5A44", track: "#D6E0C2", card: "#E6EED8" },
+              "Bleu":   { bg: "#EFF3FC", outer: "#DDE4F3", inner: "#C5D8FC", clover: "#172554", icon: "#DBEAFE", accent: "#2563EB", mid: "#5B84D9", ink: "#151B2C", sage: "#A3B0CC", sub: "#45506B", track: "#D3DCF0", card: "#E3E9F8" },
+              "Rouge":  { bg: "#FCF0EF", outer: "#F3DEDC", inner: "#FCCFCB", clover: "#450A0A", icon: "#FEE2E2", accent: "#DC2626", mid: "#D46460", ink: "#2A1615", sage: "#CBA5A2", sub: "#6B4542", track: "#F0D5D3", card: "#F8E4E2" },
+              "Jaune":  { bg: "#FBF6E4", outer: "#EFE8CC", inner: "#FBE99A", clover: "#422006", icon: "#FEF9C3", accent: "#CA8A04", mid: "#B99B45", ink: "#261E0C", sage: "#C2B48A", sub: "#62562F", track: "#EBE1BC", card: "#F3ECCF" },
+              "Violet": { bg: "#F4EFF4", outer: "#E7E0EC", inner: "#EADDFF", clover: "#514E60", icon: "#EADDFF", accent: "#4F5478", mid: "#7F6FA8", ink: "#1D1B20", sage: "#B0A9B9", sub: "#49454F", track: "#D8D0E0", card: "#EAE3EE" }
+            })
+            readonly property var th: themes[col]
+            property color cBg: th.bg
+            property color cOuter: th.outer
+            property color cInner: th.inner
+            property color cClover: th.clover
+            property color cCloverIcon: th.icon
+            property color cAccent: th.accent
+            property color cMid: th.mid
+            property color cInk: th.ink
+            property color cSage: th.sage
+            property color cSub: th.sub
+            property color cTrack: th.track
+            property color cCard: th.card
 
+            component CircleIconButton: Rectangle {
+              id: cBtn
+              property string symbol: "←"
+              signal clicked()
+              width: 42; height: 42; radius: 21
+              color: cMouse.containsMouse ? win.cTrack : win.cOuter
+              Text { anchors.centerIn: parent; text: cBtn.symbol; font.family: win.fontMain; font.pixelSize: 18; color: win.cInk }
+              MouseArea { id: cMouse; anchors.fill: parent; hoverEnabled: true; onClicked: cBtn.clicked() }
+            }
+
+            component OobePillButton: Rectangle {
+              id: pBtn
+              property string text: ""
+              property bool outlined: false
+              property color fill: win.cClover
+              property color textColor: win.cCloverIcon
+              signal clicked()
+              implicitWidth: 239; implicitHeight: 50
+              width: implicitWidth; height: implicitHeight; radius: height / 2
+              color: outlined ? (pMouse.containsMouse ? win.cOuter : "transparent") : (enabled ? fill : win.cSage)
+              border.width: outlined ? 2 : 0
+              border.color: win.cSage
+              opacity: pMouse.containsMouse && !outlined ? 0.92 : 1.0
+              scale: pMouse.pressed ? 0.98 : 1.0
+              Behavior on scale { NumberAnimation { duration: 120 } }
+              Text {
+                anchors.centerIn: parent; text: pBtn.text
+                font.family: win.fontMain; font.pixelSize: 16; font.weight: Font.Medium
+                color: pBtn.outlined ? win.cInk : (pBtn.enabled ? pBtn.textColor : "#FFFFFF")
+              }
+              MouseArea { id: pMouse; anchors.fill: parent; hoverEnabled: true; onClicked: pBtn.clicked() }
+            }
+
+            component OobeGuideCard: Rectangle {
+              id: gCard
+              property string badgeSymbol: "D"
+              property string titleText: ""
+              property string bodyText: ""
+              default property alias content: slot.data
+              width: 620
+              height: cardColumn.implicitHeight + 56
+              radius: 28
+              color: win.cCard
+              border.width: 1
+              border.color: win.cTrack
+              Column {
+                id: cardColumn
+                x: 28; y: 28; width: gCard.width - 56; spacing: 20
+                Row {
+                  spacing: 16
+                  Rectangle {
+                    width: 46; height: 46; radius: 23; color: win.cClover
+                    Text { anchors.centerIn: parent; text: gCard.badgeSymbol; font.family: win.fontMain; font.pixelSize: 18; font.weight: Font.Bold; color: win.cCloverIcon }
+                  }
+                  Column {
+                    width: cardColumn.width - 62; spacing: 3
+                    Text { width: parent.width; text: gCard.titleText; font.family: win.fontMain; font.pixelSize: 24; color: win.cInk; wrapMode: Text.WordWrap }
+                    Text { width: parent.width; text: gCard.bodyText; font.family: win.fontMain; font.pixelSize: 13; color: win.cSub; wrapMode: Text.WordWrap }
+                  }
+                }
+                Column { id: slot; width: cardColumn.width; spacing: 12 }
+              }
+            }
+
+            component FieldBox: TextField {
+              padding: 14
+              color: win.cInk
+              font.family: win.fontMain
+              font.pixelSize: 15
+              background: Rectangle { radius: 16; color: "#FFFFFF"; border.color: parent.activeFocus ? win.cAccent : win.cSage; border.width: 2 }
+            }
+
+            // Fleur à 8 lobes (M3CloverBadge)
             component M3CloverBadge: Item {
               id: clover
               property string centerSymbol: "D"
-              property bool spinning: false
-              property real rotAngle: 0
-              width: 210; height: 210
-              NumberAnimation on rotAngle { from: 0; to: 360; duration: 18000; loops: Animation.Infinite; running: clover.spinning }
+              property bool spinning: true
+              property real baseRadius: 122
+              property real amplitude: 0.06
+              width: 270; height: 270
               Canvas {
-                anchors.fill: parent; rotation: clover.rotAngle; antialiasing: true
+                id: petals
+                anchors.fill: parent
+                antialiasing: true
+                property color fill: win.cClover
+                onFillChanged: requestPaint()
+                NumberAnimation on rotation { from: 0; to: 360; duration: 18000; loops: Animation.Infinite; running: clover.spinning }
                 onPaint: {
                   var ctx = getContext("2d"); ctx.reset();
-                  var cx = width / 2, cy = height / 2, baseR = width * 0.39, amp = width * 0.068;
                   ctx.beginPath();
-                  for (var i = 0; i <= 180; i++) {
-                    var theta = (i / 180) * Math.PI * 2, r = baseR - amp * Math.cos(4 * theta);
-                    var x = cx + r * Math.cos(theta), y = cy + r * Math.sin(theta);
+                  for (var i = 0; i <= 360; i++) {
+                    var t = i * Math.PI / 180;
+                    var r = clover.baseRadius * (1 + clover.amplitude * Math.cos(8 * t));
+                    var x = width / 2 + r * Math.sin(t), y = height / 2 - r * Math.cos(t);
                     if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
                   }
-                  ctx.closePath(); ctx.fillStyle = win.cClover; ctx.fill();
+                  ctx.closePath(); ctx.fillStyle = fill; ctx.fill();
                 }
               }
-              Image {
+              Canvas {
                 anchors.centerIn: parent
+                width: 114; height: 122
                 visible: clover.centerSymbol === "D"
-                width: 112; height: 112
-                source: "file:///usr/share/pixmaps/djibrilos-icon-light.svg"
-                fillMode: Image.PreserveAspectFit
+                antialiasing: true
+                property color fill: win.cCloverIcon
+                onFillChanged: requestPaint()
+                onPaint: {
+                  var c = getContext("2d"); c.reset();
+                  c.scale(width / 93.2, height / 100);
+                  c.fillStyle = fill; c.fillRule = Qt.OddEvenFill;
+                  c.beginPath();
+                  c.moveTo(0, 100); c.lineTo(0, 0); c.lineTo(41.3, 0);
+                  c.quadraticCurveTo(64.3, 0, 78.8, 13.9); c.quadraticCurveTo(93.2, 27.8, 93.2, 50);
+                  c.quadraticCurveTo(93.2, 72.5, 78.7, 86.2); c.quadraticCurveTo(64.2, 100, 41.3, 100);
+                  c.closePath();
+                  c.moveTo(34.6, 72.6); c.lineTo(39.9, 72.6);
+                  c.quadraticCurveTo(48.3, 72.6, 52.9, 66.7); c.quadraticCurveTo(57.5, 60.9, 57.5, 50.1);
+                  c.quadraticCurveTo(57.5, 39.2, 52.9, 33.4); c.quadraticCurveTo(48.3, 27.7, 39.9, 27.7);
+                  c.lineTo(34.6, 27.7);
+                  c.closePath();
+                  c.fill();
+                }
               }
               Text {
                 anchors.centerIn: parent
                 visible: clover.centerSymbol !== "D"
                 text: clover.centerSymbol
-                font.family: "Google Sans Flex"; font.pixelSize: 54; font.weight: Font.Bold; color: win.cCloverIcon
+                font.family: win.fontMain; font.pixelSize: 50; font.weight: Font.Medium
+                color: win.cCloverIcon
               }
             }
+
             component OobeSquigglyProgress: Item {
               id: sq
               property real progress: 0.0
               property bool active: true
               property real phase: 0.0
-              implicitWidth: 380; implicitHeight: 22
+              implicitWidth: 390; implicitHeight: 24
               NumberAnimation on phase { from: 0; to: Math.PI * 2; duration: 850; loops: Animation.Infinite; running: sq.active }
               onPhaseChanged: sqCanvas.requestPaint()
               onProgressChanged: sqCanvas.requestPaint()
+              onActiveChanged: sqCanvas.requestPaint()
               Canvas {
-                id: sqCanvas; anchors.fill: parent
+                id: sqCanvas
+                anchors.fill: parent
                 onPaint: {
                   var ctx = getContext("2d"); ctx.reset();
-                  var w = width, midY = height / 2, progX = Math.max(10, Math.min(w - 4, w * sq.progress));
-                  var amp = sq.active ? 4.5 : 0.0, freq = 0.15;
-                  ctx.beginPath(); ctx.lineWidth = 4.5; ctx.lineCap = "round"; ctx.strokeStyle = win.cPill;
-                  for (var x = 4; x <= progX; x += 2) {
-                    var y = midY + Math.sin(x * freq - sq.phase) * amp;
-                    if (x === 4) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+                  var w = width, midY = height / 2;
+                  var progX = Math.max(10, Math.min(w - 3, w * sq.progress));
+                  var amp = sq.active ? 6.5 : 0.0;
+                  ctx.lineWidth = 5; ctx.lineCap = "round";
+                  ctx.strokeStyle = win.cAccent; ctx.beginPath();
+                  for (var x = 3; x <= progX; x += 2) {
+                    var y = midY + Math.sin(x * 0.068 - sq.phase) * amp;
+                    if (x === 3) ctx.moveTo(x, y); else ctx.lineTo(x, y);
                   }
                   ctx.stroke();
-                  if (progX < w - 12) {
-                    ctx.beginPath(); ctx.lineWidth = 4.5; ctx.lineCap = "round"; ctx.strokeStyle = "#D6E0C2";
-                    ctx.moveTo(progX + 10, midY); ctx.lineTo(w - 4, midY); ctx.stroke();
+                  if (progX < w - 14) {
+                    ctx.strokeStyle = win.cTrack; ctx.beginPath();
+                    ctx.moveTo(progX + 10, midY); ctx.lineTo(w - 3, midY); ctx.stroke();
                   }
                 }
               }
             }
 
-            Rectangle {
-              id: sb; width: 225; height: parent.height; color: win.cClover
-              Column {
-                anchors.margins: 22; anchors.fill: parent; spacing: 11
-                Text { text: "DjibrilOS 1.7"; font.family: "Google Sans Flex"; font.bold: true; font.pixelSize: 23; color: "#D6F5B8"; bottomPadding: 14 }
-                Repeater {
-                  model: win.steps
-                  Rectangle {
-                    width: 182; height: 38; radius: 19; color: win.step === index ? "#C8EBAB" : "transparent"
-                    Text { anchors.verticalCenter: parent.verticalCenter; leftPadding: 15; text: modelData; font.family: "Google Sans Flex"; font.bold: win.step === index; font.pixelSize: 14; color: win.step === index ? win.cClover : "#D6F5B8" }
-                  }
-                }
-              }
+            // Navigation des étapes 2 à 7
+            CircleIconButton { x: 28; y: 24; z: 5; visible: win.step >= 1 && win.step <= 6; onClicked: win.step -= 1 }
+            Text {
+              anchors.right: parent.right; anchors.rightMargin: 32; y: 36; z: 5
+              visible: win.step >= 1 && win.step <= 6
+              text: "Étape " + (win.step + 1) + " / 8"
+              font.family: win.fontMain; font.pixelSize: 13; color: win.cSub
             }
+
+            // ---------------- Écran 1 : Salut ! ----------------
             Item {
-              anchors.left: sb.right; anchors.right: parent.right; anchors.top: parent.top; anchors.bottom: parent.bottom
-
-              Item {
-                anchors.fill: parent; visible: win.step === 0
-                M3CloverBadge {
-                  id: art; width: 245; height: 245; anchors.left: parent.left; anchors.leftMargin: 45; anchors.verticalCenter: parent.verticalCenter
-                  spinning: true; centerSymbol: "D"
+              anchors.fill: parent
+              visible: win.step === 0
+              Rectangle { x: 121; y: 198; width: 334; height: 334; radius: 167; color: win.cOuter }
+              Rectangle { x: 149; y: 226; width: 278; height: 278; radius: 139; color: win.cInner }
+              M3CloverBadge { x: 153; y: 230; width: 270; height: 270 }
+              Rectangle { x: 116; y: 209; width: 72; height: 72; radius: 36; color: win.cMid }
+              Rectangle { x: 417; y: 258; width: 22; height: 22; radius: 11; color: win.cAccent }
+              Rectangle { x: 124; y: 446; width: 16; height: 16; radius: 8; color: win.cInk }
+              Rectangle { x: 374; y: 481; width: 42; height: 42; radius: 21; color: win.cSage }
+              Canvas {
+                x: 343; y: 212; width: 46; height: 46
+                property color fill: win.cAccent
+                onFillChanged: requestPaint()
+                onPaint: {
+                  var c = getContext("2d"); c.reset(); c.fillStyle = fill; c.beginPath();
+                  var p = [[23,0],[29.5,16.5],[46,23],[29.5,29.5],[23,46],[16.5,29.5],[0,23],[16.5,16.5]];
+                  c.moveTo(p[0][0], p[0][1]);
+                  for (var i = 1; i < p.length; i++) c.lineTo(p[i][0], p[i][1]);
+                  c.closePath(); c.fill();
                 }
-                Column {
-                  anchors.left: art.right; anchors.leftMargin: 42; anchors.right: parent.right; anchors.rightMargin: 40; anchors.verticalCenter: parent.verticalCenter; spacing: 18
-                  Text { text: "Salut !"; font.family: "Google Sans Flex"; font.weight: Font.Normal; font.pixelSize: 54; color: win.cInk }
-                  Text { width: parent.width; text: "Bienvenue dans l'installeur DjibrilOS 1.7 avec bureau DoodlebookOS Material 3 Expressive intégré. Suis les 8 étapes pour tout configurer."; font.family: "Google Sans Flex"; font.pixelSize: 16; lineHeight: 1.4; color: win.cSub; wrapMode: Text.WordWrap }
-                  Rectangle {
-                    width: 225; height: 48; radius: 24; color: win.cPill
-                    Text { anchors.centerIn: parent; text: "Commencer  →"; font.family: "Google Sans Flex"; font.pixelSize: 15; font.weight: Font.DemiBold; color: "#FFFFFF" }
-                    MouseArea { anchors.fill: parent; onClicked: win.step = 1 }
-                  }
-                }
-              }
-
-              Column {
-                anchors.centerIn: parent; spacing: 16; visible: win.step === 1; width: 520
-                Text { text: "Langue et fuseau horaire"; font.family: "Google Sans Flex"; font.pixelSize: 34; color: win.cInk }
-                ComboBox { width: parent.width; model: ["Français (France)", "English (US)", "Español (España)"]; onCurrentTextChanged: win.lang = currentText; padding: 14 }
-                ComboBox { width: parent.width; model: ["Europe/Paris", "Europe/London", "America/New_York", "Africa/Casablanca"]; onCurrentTextChanged: win.tz = currentText; padding: 14 }
-              }
-
-              Column {
-                anchors.centerIn: parent; spacing: 16; visible: win.step === 2; width: 520
-                Text { text: "Disposition du clavier"; font.family: "Google Sans Flex"; font.pixelSize: 34; color: win.cInk }
-                ComboBox { width: parent.width; model: ["Français (AZERTY)", "English (QWERTY)", "Français (Variante)"]; onCurrentTextChanged: win.kb = currentText; padding: 14 }
-                TextField { width: parent.width; placeholderText: "Zone de test du clavier..."; padding: 14; background: Rectangle { radius: 16; color: "#FFFFFF"; border.color: win.cPill; border.width: 2 } }
               }
               Column {
-                anchors.centerIn: parent; spacing: 20; visible: win.step === 3; width: 560
-                Text { text: "Palette Material 3 Expressive"; font.family: "Google Sans Flex"; font.pixelSize: 34; color: win.cInk }
-                Row {
-                  spacing: 10
-                  Repeater {
-                    model: [
-                      {n:"Vert",p:"#2E7D57",c:"#2F3A2B",i:"#D6F5B8"},
-                      {n:"Bleu",p:"#2563EB",c:"#172554",i:"#DBEAFE"},
-                      {n:"Rouge",p:"#DC2626",c:"#450A0A",i:"#FEE2E2"},
-                      {n:"Jaune",p:"#CA8A04",c:"#422006",i:"#FEF9C3"},
-                      {n:"Violet",p:"#4F5478",c:"#514E60",i:"#EADDFF"}
-                    ]
-                    Rectangle {
-                      width: 102; height: 46; radius: 23; color: modelData.p; border.width: win.col === modelData.n ? 3 : 0; border.color: win.cInk
-                      Text { anchors.centerIn: parent; text: modelData.n; color: "#FFFFFF"; font.bold: true }
-                      MouseArea { anchors.fill: parent; onClicked: { win.col=modelData.n; win.cPill=modelData.p; win.cClover=modelData.c; win.cCloverIcon=modelData.i; } }
-                    }
-                  }
+                x: 576; width: 440; y: 258; spacing: 26
+                Text { text: "Salut !"; font.family: win.fontMain; font.weight: Font.Light; font.pixelSize: 56; color: win.cInk }
+                Text {
+                  width: parent.width; wrapMode: Text.WordWrap
+                  text: "Bienvenue dans l’installeur de DjibrilOS 1.8. On va installer le système complet, en Material 3 Expressive, automatiquement et sans effort."
+                  font.family: win.fontMain; font.pixelSize: 16; lineHeight: 1.65; color: win.cSub
                 }
               }
-
-              Column {
-                anchors.centerIn: parent; spacing: 16; visible: win.step === 4; width: 520
-                Text { text: "Sélection du disque dur"; font.family: "Google Sans Flex"; font.pixelSize: 34; color: win.cInk }
-                Text { text: "Aucune donnée ne sera effacée avant ta validation à l'étape 7."; font.family: "Google Sans Flex"; font.pixelSize: 15; color: win.cSub }
-                ComboBox { id: diskBox; width: parent.width; model: win.disks; padding: 14 }
+              OobePillButton {
+                anchors.right: parent.right; anchors.rightMargin: 46
+                anchors.bottom: parent.bottom; anchors.bottomMargin: 45
+                text: "Commencer  →"
+                onClicked: win.step = 1
               }
+            }
 
-              Column {
-                anchors.centerIn: parent; spacing: 14; visible: win.step === 5; width: 520
-                Text { text: "Ton compte utilisateur"; font.family: "Google Sans Flex"; font.pixelSize: 34; color: win.cInk }
-                TextField { id: uField; width: parent.width; text: "djibril"; placeholderText: "Nom d'utilisateur"; padding: 14; background: Rectangle { radius: 16; color: "#FFFFFF"; border.color: win.cPill; border.width: 2 } }
-                TextField { id: hField; width: parent.width; text: "djibrilos-pc"; placeholderText: "Nom de l'ordinateur"; padding: 14; background: Rectangle { radius: 16; color: "#FFFFFF"; border.color: win.cPill; border.width: 2 } }
-                TextField { id: pField; width: parent.width; placeholderText: "Mot de passe du compte"; echoMode: TextInput.Password; padding: 14; background: Rectangle { radius: 16; color: "#FFFFFF"; border.color: win.cPill; border.width: 2 } }
-              }
-              Column {
-                anchors.centerIn: parent; spacing: 16; visible: win.step === 6; width: 540
-                Text { text: "Résumé & Confirmation"; font.family: "Google Sans Flex"; font.pixelSize: 34; color: win.cInk }
-                Rectangle {
-                  width: parent.width; height: 170; radius: 20; color: win.cCard; border.color: "#C4D1B0"; border.width: 1
-                  Column {
-                    anchors.margins: 18; anchors.fill: parent; spacing: 8
-                    Text { text: "• Langue & Région : " + win.lang + " (" + win.tz + ")"; font.pixelSize: 15; color: win.cInk }
-                    Text { text: "• Clavier & Thème : " + win.kb + " — " + win.col; font.pixelSize: 15; color: win.cInk }
-                    Text { text: "• Compte & Machine : " + uField.text + " @" + hField.text; font.pixelSize: 15; color: win.cInk }
-                    Text { text: "• Disque à formater : " + diskBox.currentText; font.pixelSize: 15; font.bold: true; color: "#DC2626" }
-                  }
-                }
-                CheckBox { id: okCheck; text: "Je confirme vouloir effacer ce disque et installer DjibrilOS 1.7."; font.bold: true }
-                Rectangle {
-                  width: 250; height: 48; radius: 24; color: okCheck.checked ? "#DC2626" : "#A9B898"
-                  Text { anchors.centerIn: parent; text: "Lancer l'installation  →"; color: "#FFFFFF"; font.bold: true; font.pixelSize: 15 }
-                  MouseArea { anchors.fill: parent; enabled: okCheck.checked; onClicked: { win.step = 7; Backend.startInstall(diskBox.currentText, uField.text, pField.text, hField.text, win.col); } }
-                }
-              }
+            // ---------------- Étapes 2 à 7 ----------------
+            OobeGuideCard {
+              anchors.centerIn: parent; visible: win.step === 1
+              badgeSymbol: "文"; titleText: "Langue et région"; bodyText: "Choisis la langue du système et ton fuseau horaire."
+              ComboBox { width: parent.width; model: ["Français (France)", "English (US)", "Español (España)"]; onCurrentTextChanged: win.lang = currentText }
+              ComboBox { width: parent.width; model: ["Europe/Paris", "Europe/London", "America/New_York", "Africa/Casablanca"]; onCurrentTextChanged: win.tz = currentText }
+            }
 
-              Item {
-                anchors.fill: parent; visible: win.step === 7
-                Column {
-                  anchors.left: parent.left; anchors.leftMargin: 45; anchors.verticalCenter: parent.verticalCenter; spacing: 18
-                  Text { text: "Installation du\nsystème…"; font.family: "Google Sans Flex"; font.pixelSize: 42; color: win.cInk; lineHeight: 1.12 }
-                  Text { text: Backend.status; font.family: "Google Sans Flex"; font.pixelSize: 16; color: win.cSub; width: 350; wrapMode: Text.WordWrap }
-                  Rectangle {
-                    visible: Backend.done; width: 230; height: 48; radius: 24; color: win.cPill
-                    Text { anchors.centerIn: parent; text: "Redémarrer maintenant"; color: "#FFFFFF"; font.bold: true }
-                    MouseArea { anchors.fill: parent; onClicked: Backend.rebootNow() }
-                  }
-                }
+            OobeGuideCard {
+              anchors.centerIn: parent; visible: win.step === 2
+              badgeSymbol: "⌨"; titleText: "Clavier"; bodyText: "Choisis la disposition puis teste-la."
+              ComboBox { width: parent.width; model: ["Français (AZERTY)", "English (QWERTY)", "Français (Variante)"]; onCurrentTextChanged: win.kb = currentText }
+              FieldBox { width: parent.width; placeholderText: "Zone de test du clavier..." }
+            }
 
-                M3CloverBadge {
-                  anchors.right: parent.right; anchors.rightMargin: 60; anchors.top: parent.top; anchors.topMargin: 85
-                  width: 215; height: 215; spinning: true; centerSymbol: Math.round(Backend.progress * 100) + "%"
-                }
-
-                OobeSquigglyProgress {
-                  anchors.right: parent.right; anchors.rightMargin: 45; anchors.bottom: parent.bottom; anchors.bottomMargin: 40
-                  width: 340; progress: Backend.progress; active: !Backend.done
-                }
-              }
-
+            OobeGuideCard {
+              anchors.centerIn: parent; visible: win.step === 3
+              badgeSymbol: "❖"; titleText: "Thème couleur"; bodyText: "La couleur recolorie tout l’installateur et devient l’accent du système installé."
               Row {
-                anchors.bottom: parent.bottom; anchors.bottomMargin: 28; anchors.right: parent.right; anchors.rightMargin: 40; spacing: 12; visible: win.step >= 1 && win.step <= 5
-                Rectangle {
-                  width: 140; height: 44; radius: 22; color: "#D6E0C2"
-                  Text { anchors.centerIn: parent; text: "← Retour"; color: win.cInk; font.bold: true }
-                  MouseArea { anchors.fill: parent; onClicked: win.step -= 1 }
+                spacing: 10
+                Repeater {
+                  model: ["Vert", "Bleu", "Rouge", "Jaune", "Violet"]
+                  Rectangle {
+                    width: 104; height: 48; radius: 24
+                    color: win.themes[modelData].accent
+                    border.width: win.col === modelData ? 3 : 0
+                    border.color: win.cInk
+                    Text { anchors.centerIn: parent; text: modelData; color: "#FFFFFF"; font.family: win.fontMain; font.bold: true }
+                    MouseArea { anchors.fill: parent; onClicked: win.col = modelData }
+                  }
                 }
-                Rectangle {
-                  width: 140; height: 44; radius: 22; color: win.cPill
-                  Text { anchors.centerIn: parent; text: "Suivant →"; color: "#FFFFFF"; font.bold: true }
-                  MouseArea { anchors.fill: parent; onClicked: win.step += 1 }
+              }
+            }
+
+            OobeGuideCard {
+              anchors.centerIn: parent; visible: win.step === 4
+              badgeSymbol: "◉"; titleText: "Disque cible"; bodyText: "Rien n’est effacé avant ta confirmation à l’étape 7."
+              ComboBox { id: diskBox; width: parent.width; model: win.disks }
+            }
+
+            OobeGuideCard {
+              anchors.centerIn: parent; visible: win.step === 5
+              badgeSymbol: "☺"; titleText: "Compte et PC"; bodyText: "Nom d’utilisateur en minuscules, sans espace."
+              FieldBox { id: uField; width: parent.width; text: "djibril"; placeholderText: "Nom d’utilisateur"; validator: RegularExpressionValidator { regularExpression: /^[a-z_][a-z0-9_-]{0,30}$/ } }
+              FieldBox { id: hField; width: parent.width; text: "djibrilos-pc"; placeholderText: "Nom de l’ordinateur"; validator: RegularExpressionValidator { regularExpression: /^[A-Za-z0-9-]{1,63}$/ } }
+              FieldBox { id: pField; width: parent.width; placeholderText: "Mot de passe du compte"; echoMode: TextInput.Password }
+            }
+
+            OobeGuideCard {
+              anchors.centerIn: parent; visible: win.step === 6
+              badgeSymbol: "✓"; titleText: "Résumé et confirmation"; bodyText: "Vérifie avant de lancer l’installation."
+              Text { text: "• Langue et région : " + win.lang + " (" + win.tz + ")"; font.family: win.fontMain; font.pixelSize: 15; color: win.cInk }
+              Text { text: "• Clavier et thème : " + win.kb + " — " + win.col; font.family: win.fontMain; font.pixelSize: 15; color: win.cInk }
+              Text { text: "• Compte et machine : " + uField.text + " @" + hField.text; font.family: win.fontMain; font.pixelSize: 15; color: win.cInk }
+              Text { text: "• Disque à formater : " + diskBox.currentText; font.family: win.fontMain; font.pixelSize: 15; font.bold: true; color: "#B3261E" }
+              CheckBox { id: okCheck; text: "Je confirme vouloir effacer ce disque et installer DjibrilOS 1.8." }
+            }
+
+            OobePillButton {
+              anchors.right: parent.right; anchors.rightMargin: 46
+              anchors.bottom: parent.bottom; anchors.bottomMargin: 45
+              visible: win.step >= 1 && win.step <= 5
+              enabled: win.step !== 5 || (uField.acceptableInput && hField.acceptableInput && pField.text.length > 0)
+              text: "Suivant  →"
+              onClicked: win.step += 1
+            }
+
+            OobePillButton {
+              anchors.right: parent.right; anchors.rightMargin: 46
+              anchors.bottom: parent.bottom; anchors.bottomMargin: 45
+              visible: win.step === 6
+              enabled: okCheck.checked
+              implicitWidth: 260
+              text: "Lancer l’installation  →"
+              onClicked: { win.step = 7; Backend.startInstall(diskBox.currentText, uField.text, pField.text, hField.text, win.col); }
+            }
+
+            // ---------------- Écran 8 : Installation ----------------
+            Item {
+              anchors.fill: parent
+              visible: win.step === 7
+              Text { x: 43; y: 100; text: "Installation du\nsystème..."; font.family: win.fontMain; font.weight: Font.Light; font.pixelSize: 48; lineHeight: 1.15; color: win.cInk }
+              Text { x: 43; y: 240; width: 470; wrapMode: Text.WordWrap; text: Backend.status; font.family: win.fontMain; font.pixelSize: 16; color: win.cSub }
+              Rectangle {
+                x: 43; y: 300; width: 520; height: 250; radius: 16
+                visible: win.showLogs
+                color: win.cCard; border.width: 1; border.color: win.cSage
+                ScrollView {
+                  anchors.fill: parent; anchors.margins: 12; clip: true
+                  TextArea {
+                    readOnly: true; text: Backend.logText
+                    font.family: "monospace"; font.pixelSize: 11; color: win.cInk
+                    wrapMode: TextEdit.Wrap; background: null
+                    onTextChanged: cursorPosition = length
+                  }
                 }
+              }
+              M3CloverBadge {
+                x: 696; y: 53; width: 270; height: 270
+                baseRadius: 100; amplitude: 0.1
+                centerSymbol: Math.round(Backend.progress * 100) + "%"
+              }
+              OobePillButton {
+                anchors.left: parent.left; anchors.leftMargin: 43
+                anchors.bottom: parent.bottom; anchors.bottomMargin: 42
+                implicitWidth: 227; implicitHeight: 47
+                outlined: true
+                text: win.showLogs ? "Masquer les détails" : "Voir les détails"
+                onClicked: win.showLogs = !win.showLogs
+              }
+              OobePillButton {
+                anchors.right: parent.right; anchors.rightMargin: 46
+                anchors.bottom: parent.bottom; anchors.bottomMargin: 100
+                visible: Backend.done
+                text: "Redémarrer maintenant"
+                onClicked: Backend.rebootNow()
+              }
+              OobeSquigglyProgress {
+                anchors.right: parent.right; anchors.rightMargin: 47
+                anchors.bottom: parent.bottom; anchors.bottomMargin: 54
+                width: 390
+                progress: Backend.progress
+                active: !Backend.done
               }
             }
           }
@@ -346,15 +500,83 @@ jobs:
       - name: Setup DoodlebookOS Desktop Preset
         run: |
           mkdir -p doodlebook-preset/autostart doodlebook-preset/bin
+          cat << 'PYDB' > doodlebook-preset/bin/doodlebook-apply.py
+          import sys, os, glob, inspect, importlib
+
+          root = sys.argv[1]
+          found = glob.glob(os.path.join(root, "**", "backend.py"), recursive=True)
+          if not found:
+              sys.exit("backend.py introuvable dans " + root)
+          folder = os.path.dirname(found[0])
+          os.chdir(folder)
+          sys.path.insert(0, folder)
+
+          from PySide6.QtCore import QTimer
+          from PySide6.QtGui import QGuiApplication
+
+          app = QGuiApplication(sys.argv)
+          module = importlib.import_module("backend")
+          classes = [c for _, c in inspect.getmembers(module, inspect.isclass)
+                     if c.__module__ == "backend" and hasattr(c, "startSetup")]
+          if not classes:
+              sys.exit("Aucune classe avec startSetup dans backend.py")
+          try:
+              backend = classes[0]()
+          except TypeError:
+              backend = classes[0](app)
+
+          result = {"ok": False}
+
+          def finished(ok, message):
+              result["ok"] = bool(ok)
+              print(message, flush=True)
+              app.quit()
+
+          backend.installFinished.connect(finished)
+          QTimer.singleShot(0, lambda: backend.startSetup(True, True, True, True, True, "scheme", "#2E7D57", False))
+          QTimer.singleShot(45 * 60 * 1000, app.quit)
+          app.exec()
+          sys.exit(0 if result["ok"] else 1)
+          PYDB
           cat << 'DBSH' > doodlebook-preset/bin/apply-doodlebook.sh
           #!/bin/bash
-          if [ ! -f "$HOME/.doodlebook_installed" ]; then
-            touch "$HOME/.doodlebook_installed"
-            cd /usr/share/doodlebook-os || exit 0
-            python3 backend.py --auto 2>/dev/null || bash install.sh --unattended 2>/dev/null || true
-            sleep 2
-            kquitapp6 plasmashell 2>/dev/null || true
-            kstart plasmashell 2>/dev/null || true
+          # Applique DoodlebookOS à la première ouverture de session, puis recharge plasmashell
+          MARK="$HOME/.doodlebook_applied_1.8"
+          [ -f "$MARK" ] && exit 0
+          exec >> "$HOME/doodlebook-setup.log" 2>&1
+          echo "=== $(date) ==="
+
+          SRC=""
+          for d in /usr/share/doodlebook-os /usr/share/doodlebook-os-src; do
+            if [ -f "$d/install.sh" ]; then SRC="$d"; break; fi
+          done
+          [ -n "$SRC" ] || { echo "Sources DoodlebookOS introuvables"; exit 1; }
+
+          notify-send "DjibrilOS" "Préparation du bureau DoodlebookOS, quelques minutes..." 2>/dev/null || true
+
+          # Copie inscriptible : /usr est en lecture seule, la compilation va dans ~/.local
+          WORK="$HOME/.cache/doodlebook-src"
+          rm -rf "$WORK"
+          mkdir -p "$HOME/.cache"
+          cp -a "$SRC" "$WORK"
+          chmod -R u+w "$WORK"
+          sleep 8
+
+          if python3 /usr/local/bin/doodlebook-apply.py "$WORK" || ( cd "$WORK" && bash ./install.sh < /dev/null ); then
+            systemctl --user restart plasma-plasmashell.service || { kquitapp6 plasmashell; sleep 2; (kstart plasmashell &); }
+            sleep 8
+            QDBUS=$(command -v qdbus6 || command -v qdbus-qt6 || command -v qdbus)
+            "$QDBUS" org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript '
+              desktops().forEach(function (d) {
+                d.wallpaperPlugin = "org.kde.image";
+                d.currentConfigGroup = ["Wallpaper", "org.kde.image", "General"];
+                d.writeConfig("Image", "file:///usr/share/wallpapers/DjibrilOS/");
+              });'
+            touch "$MARK"
+            notify-send "DjibrilOS" "Bureau DoodlebookOS prêt." 2>/dev/null || true
+          else
+            echo "Échec : voir les messages ci-dessus"
+            notify-send "DjibrilOS" "DoodlebookOS n'a pas pu s'installer (voir ~/doodlebook-setup.log)" 2>/dev/null || true
           fi
           DBSH
           chmod +x doodlebook-preset/bin/apply-doodlebook.sh
@@ -372,17 +594,26 @@ jobs:
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
           sudo docker image prune --all --force
 
-      - name: Build DjibrilOS 1.7 Image
+      - name: Build DjibrilOS 1.8 Image
         run: |
           sudo podman pull ghcr.io/djibril33445/djibrilos:latest
           cat << 'EOF' > Dockerfile.efi
           FROM ghcr.io/djibril33445/djibrilos:latest
           COPY installer/ /usr/share/djibrilos/
           COPY doodlebook-preset/bin/apply-doodlebook.sh /usr/local/bin/apply-doodlebook.sh
+          COPY doodlebook-preset/bin/doodlebook-apply.py /usr/local/bin/doodlebook-apply.py
           COPY doodlebook-preset/autostart/doodlebook-desktop.desktop /etc/xdg/autostart/doodlebook-desktop.desktop
           RUN set -e && \
               dnf install -y grub2-efi-x64 shim-x64 dracut-live python3-pyqt6 qt6-qtdeclarative qt6-qtquickcontrols2 qt6-qtsvg && \
               dnf remove -y plasma-welcome || true && \
+              DB=/usr/share/doodlebook-os && \
+              { [ -f "$DB/install.sh" ] || { dnf install -y git-core && DB=/usr/share/doodlebook-os-src && git clone --depth 1 https://github.com/PanOptikuum/DoodlebookOS.git "$DB"; }; } && \
+              dnf install -y sudo qt6-qttools python3-pyside6 libnotify && \
+              ( cd "$DB" && DOODLEBOOK_PREP_ONLY=1 bash ./install.sh ) && \
+              python3 -c "import PySide6, PIL, dbus, gi" && \
+              mkdir -p /usr/share/fonts/djibrilos && \
+              { cp -r "$DB"/extras/fonts/GoogleSansFlex/. /usr/share/fonts/djibrilos/ 2>/dev/null || true; } && \
+              fc-cache -f && \
               mkdir -p /var/tmp /tmp /var/roothome /var/home/DjibrilOSlive/.config /var/home/DjibrilOSlive/Desktop /etc/tmpfiles.d /etc/plasmalogin.conf.d /usr/share/applications /boot/efi/EFI /boot/grub2/themes/djibrilos /usr/lib/bootc-image-builder && \
               useradd -M -d /var/home/DjibrilOSlive -G wheel DjibrilOSlive && passwd -d DjibrilOSlive && \
               G1="https://github" && G2=".com/djibril33445/Djibril-OS" && \
@@ -392,17 +623,17 @@ jobs:
               printf "\n[Autologin]\nUser=DjibrilOSlive\nSession=plasma\n" >> /etc/sddm.conf.d/djibrilos.conf && \
               printf "[Autologin]\nUser=DjibrilOSlive\nSession=plasma\n" > /etc/plasmalogin.conf.d/djibrilos.conf && \
               printf "[Containments][1][Wallpaper][org.kde.image][General]\nImage=/usr/share/wallpapers/DjibrilOS/\n" > /var/home/DjibrilOSlive/.config/plasma-org.kde.plasma.desktop-appletsrc && \
-              printf "[Desktop Entry]\nType=Application\nName=Install DjibrilOS 1.7\nIcon=djibrilos-icon-light\nExec=python3 /usr/share/djibrilos/install.py\nTerminal=false\nCategories=System;\n" > /var/home/DjibrilOSlive/Desktop/install-djibrilos.desktop && \
+              printf "[Desktop Entry]\nType=Application\nName=Install DjibrilOS 1.8\nIcon=djibrilos-icon-light\nExec=python3 /usr/share/djibrilos/install.py\nTerminal=false\nCategories=System;\n" > /var/home/DjibrilOSlive/Desktop/install-djibrilos.desktop && \
               cp /var/home/DjibrilOSlive/Desktop/install-djibrilos.desktop /usr/share/applications/install-djibrilos.desktop && \
               chmod +x /var/home/DjibrilOSlive/Desktop/install-djibrilos.desktop && \
               sed -i "s|Website=.*|Website=${G1}${G2}|g" /etc/xdg/kcm-about-distrorc && \
-              sed -i 's/DjibrilOS Remix/DjibrilOS/g; s/1\.[0-6]/1.7/g' /usr/lib/os-release /etc/os-release && \
+              sed -i 's/DjibrilOS Remix/DjibrilOS/g; s/1\.[0-7]/1.8/g' /usr/lib/os-release /etc/os-release && \
               chown -R DjibrilOSlive:DjibrilOSlive /var/home/DjibrilOSlive && \
               cp -a /usr/lib/efi/*/*/EFI/* /boot/efi/EFI/ && \
               rsvg-convert -w 1280 -h 720 /usr/share/pixmaps/djibrilos-linux-about-dark.svg -o /boot/grub2/themes/djibrilos/background.png && \
-              printf 'title-text: "DjibrilOS 1.7"\ntitle-color: "#2FBF66"\ndesktop-image: "background.png"\ndesktop-color: "#141d12"\n+ boot_menu {\n  left = 20%%\n  top = 35%%\n  width = 60%%\n  height = 40%%\n  item_color = "#e2f5d8"\n  selected_item_color = "#141d12"\n  item_height = 36\n}\n' > /boot/grub2/themes/djibrilos/theme.txt && \
+              printf 'title-text: "DjibrilOS 1.8"\ntitle-color: "#2FBF66"\ndesktop-image: "background.png"\ndesktop-color: "#141d12"\n+ boot_menu {\n  left = 20%%\n  top = 35%%\n  width = 60%%\n  height = 40%%\n  item_color = "#e2f5d8"\n  selected_item_color = "#141d12"\n  item_height = 36\n}\n' > /boot/grub2/themes/djibrilos/theme.txt && \
               printf 'GRUB_TIMEOUT_STYLE=menu\nGRUB_TIMEOUT=2\nGRUB_THEME="/boot/grub2/themes/djibrilos/theme.txt"\n' >> /etc/default/grub && \
-              sed -i 's/timeout: 10/timeout: 2/g; s/1\.[0-6]/1.7/g' /usr/lib/bootc-image-builder/iso.yaml && \
+              sed -i 's/timeout: 10/timeout: 2/g; s/1\.[0-7]/1.8/g' /usr/lib/bootc-image-builder/iso.yaml && \
               sed -i 's/TitleVerticalAlignment=.*/TitleVerticalAlignment=.35/g; s/DialogVerticalAlignment=.*/DialogVerticalAlignment=.58/g' /usr/share/plymouth/themes/spinner/spinner.plymouth && \
               KVER=$(ls /lib/modules | head -n 1) && \
               dracut --force --tmpdir /tmp --kver "$KVER" --add "dmsquash-live livenet" "/lib/modules/$KVER/initramfs.img" && \
@@ -419,6 +650,6 @@ jobs:
       - name: Upload ISO
         uses: actions/upload-artifact@v4
         with:
-          name: DjibrilOS-1.7-Live-ISO
+          name: DjibrilOS-1.8-Live-ISO
           path: ${{ steps.build.outputs.iso-dest }}
           retention-days: 5
