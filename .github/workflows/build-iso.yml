@@ -589,7 +589,7 @@ jobs:
           image-ref: localhost/djibrilos-efi:latest
 
       - name: Upload ISO
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: DjibrilOS-1.9-Live-ISO
           path: ${{ steps.build.outputs.iso-dest }}
